@@ -2,7 +2,7 @@
 <h1 align="center">PhoneBackupBox</h1>
 <p align="center">Il backup dell'iPhone sul disco che scegli tu. Gratuito e libero, per Windows.<br>
 <i>Back up your iPhone to the drive you choose. Free and open source, for Windows.</i></p>
-<p align="center"><a href="https://github.com/fringuello79/PhoneBackupBox/releases/latest"><b>⬇ Scarica / Download</b></a> · <a href="https://paypal.me/alessandrofelli">☕ Offrimi un caffè / Buy me a coffee</a></p>
+<p align="center"><a href="https://fringuello79.github.io/PhoneBackupBox/it/"><b>🌐 Sito</b></a> / <a href="https://fringuello79.github.io/PhoneBackupBox/"><b>Website</b></a> · <a href="https://github.com/fringuello79/PhoneBackupBox/releases/latest"><b>⬇ Scarica / Download</b></a> · <a href="https://paypal.me/alessandrofelli">☕ Offrimi un caffè / Buy me a coffee</a></p>
 <p align="center"><b>Italiano</b> · <a href="#english">English</a></p>
 <p align="center"><img src="docs/finestra.png" width="560" alt="La finestra di PhoneBackupBox"></p>
 

@@ -361,9 +361,31 @@ def manca_driver(e):
     return isinstance(e, ex.ConnectionFailedToUsbmuxdError)
 
 
+def spazio_chiesto(e):
+    """(chiesti, visti) in byte: quanto spazio libero pretende il telefono sul disco scelto e quanto ne ha trovato.
+    Li ricava dal testo con cui la libreria riporta il rifiuto; None se il testo non li contiene."""
+    m = re.search(r"more than (\d+) bytes free.*?host reported (\d+)", str(e), re.S)
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def _rifiuto_per_spazio(e):
+    perche = t("Il conto lo fa il telefono e può superare lo spazio occupato che mostra, perché i file doppi "
+               "li conta ogni volta per intero.")
+    numeri = spazio_chiesto(e)
+    if not numeri:
+        return t("L'iPhone ha rifiutato il backup: secondo il suo conto sul disco scelto non c'è abbastanza spazio. "
+                 "Libera spazio o scegli un disco più capiente.") + "\n\n" + perche
+    chiesti, visti = numeri
+    return t("L'iPhone ha rifiutato il backup: secondo il suo conto servono almeno {} GB liberi sul disco scelto, "
+             "e ce ne sono {}. Libera spazio o scegli un disco più capiente.",
+             chiesti // GB + 1, visti // GB) + "\n\n" + perche
+
+
 def spiega(e):
     if isinstance(e, Avviso):
         return str(e)
+    if isinstance(e, ex.NotEnoughDiskSpaceError):
+        return _rifiuto_per_spazio(e)
     if isinstance(e, foto.SpazioInsufficiente):
         return t("Spazio insufficiente sul disco: servono circa {:.1f} GB.", e.args[0] / GB)
     if isinstance(e, ex.AfcException):
@@ -387,7 +409,6 @@ def spiega(e):
         (ex.UserDeniedPairingError, t("Autorizzazione negata. Scollega, ricollega e tocca «Autorizza» sull'iPhone.")),
         ((ex.PairingError, ex.NotPairedError, ex.NotTrustedError, ex.FatalPairingError),
          t("Tocca «Autorizza» sull'iPhone, inserisci il codice e riprova.")),
-        (ex.NotEnoughDiskSpaceError, t("Spazio insufficiente per completare il backup.")),
         (ex.InvalidBackupError,
          t("L'iPhone non accetta il backup presente in questa cartella. Riprova: di solito al secondo tentativo "
            "lo ricostruisce da solo. Se succede ancora, scegli una cartella nuova e vuota.")),

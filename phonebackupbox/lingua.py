@@ -43,8 +43,18 @@ EN = {
         "Permission denied. Unplug, plug in again and tap “Trust” on the iPhone.",
     "Tocca «Autorizza» sull'iPhone, inserisci il codice e riprova.":
         "Tap “Trust” on the iPhone, enter the passcode and try again.",
-    "Spazio insufficiente per completare il backup.":
-        "Not enough space to complete the backup.",
+    "Il conto lo fa il telefono e può superare lo spazio occupato che mostra, perché i file doppi "
+    "li conta ogni volta per intero.":
+        "The phone does the maths, and its figure can exceed the used space it shows, because duplicate files "
+        "are counted in full every time.",
+    "L'iPhone ha rifiutato il backup: secondo il suo conto sul disco scelto non c'è abbastanza spazio. "
+    "Libera spazio o scegli un disco più capiente.":
+        "The iPhone refused the backup: by its count there is not enough space on the chosen drive. "
+        "Free up space or choose a larger drive.",
+    "L'iPhone ha rifiutato il backup: secondo il suo conto servono almeno {} GB liberi sul disco scelto, "
+    "e ce ne sono {}. Libera spazio o scegli un disco più capiente.":
+        "The iPhone refused the backup: by its count at least {} GB must be free on the chosen drive, "
+        "and there are {}. Free up space or choose a larger drive.",
     "Connessione interrotta. Controlla cavo e disco, poi riprova.":
         "Connection lost. Check the cable and the drive, then try again.",
     "Password del backup":

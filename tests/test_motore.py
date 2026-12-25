@@ -157,3 +157,18 @@ def test_spazio_vero_non_quello_gonfiato():
     assert (round(capienza / motore.GIGA), round(occupati / motore.GIGA), round(liberi / motore.GIGA)) == (256, 250, 6)
     del grezzi["AmountDataAvailable"]
     assert motore.spazio(grezzi)[2] == 183861874688 and motore.spazio({}) is None
+
+
+def test_rifiuto_per_spazio_dice_i_numeri():
+    testo = ("Device refused the backup: it needs more than 343597383680 bytes free at D:\\x, host reported "
+             "321057192345 (22540191336 more needed) (MBErrorDomain/105). The device counts every hardlink")
+    errore = motore.ex.NotEnoughDiskSpaceError(testo)
+    assert motore.spazio_chiesto(errore) == (343597383680, 321057192345)
+    detto = motore.spiega(errore)
+    assert "321" in detto and "299" in detto and "Device refused" not in detto
+
+
+def test_rifiuto_per_spazio_senza_numeri():
+    errore = motore.ex.NotEnoughDiskSpaceError("Device refused the backup: {'ErrorCode': 105}.")
+    assert motore.spazio_chiesto(errore) is None
+    assert "GB" not in motore.spiega(errore) and "105" not in motore.spiega(errore)

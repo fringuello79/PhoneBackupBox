@@ -1,6 +1,6 @@
 # PhoneBackupBox — © 2026 fringuello79 — GPL-3.0-or-later
 """PhoneBackupBox — backup di iPhone e iPad sul disco che scegli."""
-__version__ = "1.0.7"
+__version__ = "1.0.8"
 __author__ = "fringuello79"
 __license__ = "GPL-3.0-or-later"
 

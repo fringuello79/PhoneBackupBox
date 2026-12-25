@@ -188,6 +188,17 @@ def test_originali_scaricati_da_icloud(tmp_path):
     assert "iCloud/2019-03-04_05.06.07_0A1B2C3D.JPG" in nomi(copia(Afc(file), tmp_path / "b", "telefono"))
 
 
+def test_libreria_e_foto_solo_su_icloud():
+    mini = {f"/PhotoData/Thumbnails/V2/DCIM/100APPLE/IMG_{n:04}.HEIC/5005.JPG": b"x" for n in range(40)}
+    mini |= {f"/PhotoData/Thumbnails/V2/PhotoData/CPLAssets/group{g}/{n}.HEIC/5005.JPG": b"x"
+             for g in range(3) for n in range(20)}
+    afc = Afc({**mini, "/PhotoData/cpl_enabled_marker/x": b""})
+    assert asyncio.run(foto.libreria(afc)) == (100, True)
+    assert asyncio.run(foto.libreria(Afc(mini))) == (100, False) and asyncio.run(foto.libreria(Afc({}))) == (0, False)
+    assert foto.solo_su_icloud(99926, 209, True) == 99717
+    assert foto.solo_su_icloud(99926, 209, False) == 0 and foto.solo_su_icloud(1000, 1100, True) == 0
+
+
 def test_spazio(tmp_path, monkeypatch):
     monkeypatch.setattr(foto.shutil, "disk_usage", lambda p: type("D", (), {"free": 10}))
     with pytest.raises(foto.SpazioInsufficiente):

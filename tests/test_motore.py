@@ -147,3 +147,13 @@ def test_quando_riprovare_da_soli(tmp_path):
 
 def test_cartella_sparita():
     assert motore.trova_backup("/cartella/che/non/esiste") == []
+
+
+def test_spazio_vero_non_quello_gonfiato():
+    """Numeri di un iPhone da 256 GB quasi pieno con iOS 27: TotalDataAvailable dice 184 GB liberi, ma sono 6."""
+    grezzi = {"AmountDataAvailable": 6454239232, "TotalDataAvailable": 183861874688,
+              "TotalDataCapacity": 228579872768, "TotalDiskCapacity": 256000000000}
+    capienza, occupati, liberi = motore.spazio(grezzi)
+    assert (round(capienza / motore.GIGA), round(occupati / motore.GIGA), round(liberi / motore.GIGA)) == (256, 250, 6)
+    del grezzi["AmountDataAvailable"]
+    assert motore.spazio(grezzi)[2] == 183861874688 and motore.spazio({}) is None

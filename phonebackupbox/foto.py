@@ -103,6 +103,23 @@ async def _voci(afc, cartella):
         return []
 
 
+async def libreria(afc):
+    """(quante foto e video ha circa la libreria, True se Foto di iCloud risulta attivo). Il telefono tiene una
+    miniatura per ogni elemento della libreria, anche di quelli il cui originale è rimasto solo su iCloud."""
+    quante = 0
+    for base in ("/PhotoData/Thumbnails/V2/DCIM", "/PhotoData/Thumbnails/V2/PhotoData/CPLAssets"):
+        for gruppo in await _voci(afc, base):
+            quante += len(await _voci(afc, posixpath.join(base, gruppo)))
+    return quante, "cpl_enabled_marker" in await _voci(afc, "/PhotoData")
+
+
+def solo_su_icloud(quante_libreria, file_presenti, attivo):
+    """Quante foto e video stanno circa solo su iCloud, o 0 se non risulta. I file presenti sono più degli elementi
+    (una Live Photo sono due file), quindi il conto è prudente."""
+    mancano = quante_libreria - file_presenti
+    return mancano if attivo and mancano > max(20, quante_libreria // 50) else 0
+
+
 async def elenca(afc, modificate=False, conta=None):
     """(percorso sul telefono, dati, nome da dare, album) di ogni foto e video presente nel telefono: il rullino e
     gli originali che il telefono ha scaricato da iCloud. `conta(n)` viene chiamata ogni tanto, per mostrare che lavora."""

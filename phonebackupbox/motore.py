@@ -22,6 +22,18 @@ from . import foto
 from .lingua import t
 
 GB = 1024 ** 3
+GIGA = 10 ** 9  # l'iPhone conta i GB in base dieci, Windows in base due
+
+
+def spazio(grezzi):
+    """(capienza, occupati, liberi) in byte dai numeri che l'iPhone comunica al computer; None se mancano.
+    Lo spazio libero è AmountDataAvailable: sugli iOS recenti TotalDataAvailable è molto più alto di quello vero."""
+    try:
+        capienza = grezzi["TotalDiskCapacity"]
+        liberi = grezzi.get("AmountDataAvailable", grezzi.get("TotalDataAvailable"))
+        return capienza, capienza - liberi, liberi
+    except (KeyError, TypeError, AttributeError):
+        return None
 
 
 class Avviso(Exception):
@@ -56,9 +68,7 @@ async def _leggi_info():
         info = {"udid": telefono.udid, "nome": await telefono.get_value(key="DeviceName"),
                 "ios": await telefono.get_value(key="ProductVersion"), "usati": None, "totale": None}
         try:
-            d = await telefono.get_value("com.apple.disk_usage")
-            info["totale"] = d["TotalDiskCapacity"]
-            info["usati"] = d["TotalDataCapacity"] - d["TotalDataAvailable"]
+            info["totale"], info["usati"], _ = spazio(await telefono.get_value("com.apple.disk_usage"))
         except Exception:
             pass  # utile ma non indispensabile
         info["codificato"] = await Mobilebackup2Service(telefono).get_will_encrypt()
@@ -120,9 +130,10 @@ async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, 
     try:
         stato(t("Leggo l'elenco di foto e video..."))
         async with AfcService(telefono) as afc:
+            quante, attivo = await foto.libreria(afc)
             return await foto.copia(afc, telefono.udid, cartella, criterio, data_nel_nome, modificate,
                                     avanzamento, esito, lambda n: stato(t("Leggo l'elenco di foto e video: {}...", n)),
-                                    nota)
+                                    (lambda file, byte: nota(file, byte, quante, attivo)) if nota else None)
     finally:
         await telefono.close()
 
@@ -132,8 +143,7 @@ async def memoria(stato):
     telefono = await collega()
     try:
         dati = {"nome": await telefono.get_value(key="DeviceName"), "ios": await telefono.get_value(key="ProductVersion"),
-                "modello": await telefono.get_value(key="ProductType"), "grezzi": {}, "aree": {}, "cartelle": [],
-                "miniature": 0}
+                "modello": await telefono.get_value(key="ProductType"), "grezzi": {}, "aree": {}, "struttura": []}
         try:
             grezzi = await telefono.get_value("com.apple.disk_usage")
             dati["grezzi"] = {k: v for k, v in grezzi.items() if isinstance(v, int) and not isinstance(v, bool)}
@@ -141,16 +151,27 @@ async def memoria(stato):
             pass  # i numeri del disco sono utili ma non indispensabili
         stato(t("Leggo l'elenco di foto e video..."))
         async with AfcService(telefono) as afc:
-            dati["cartelle"] = await foto._voci(afc, "/PhotoData")
+            dati["libreria"], dati["icloud_attivo"] = await foto.libreria(afc)
             presenti = await foto.elenca(afc, True, lambda n: stato(t("Leggo l'elenco di foto e video: {}...", n)))
             for file, st, _nome, _album in presenti:
                 area = "modificate" if "/Mutations/" in file else "icloud" if "/CPLAssets/" in file else "rullino"
                 quanti, byte = dati["aree"].get(area, (0, 0))
                 dati["aree"][area] = (quanti + 1, byte + st["st_size"])
-            # una miniatura per ogni foto della libreria, anche di quelle rimaste solo su iCloud
-            for base in ("/PhotoData/Thumbnails/V2/DCIM", "/PhotoData/Thumbnails/V2/PhotoData/CPLAssets"):
-                for gruppo in await foto._voci(afc, base):
-                    dati["miniature"] += len(await foto._voci(afc, posixpath.join(base, gruppo)))
+            # per i dettagli tecnici: come sono organizzate le cartelle delle foto (solo nomi di sistema e pesi)
+            ridotte = "/PhotoData/resources/derivatives"
+            for cartella in ("/PhotoData", "/PhotoData/resources", ridotte, "/PhotoData/Metadata"):
+                voci = await foto._voci(afc, cartella)
+                dati["struttura"].append(f"{cartella}: {len(voci)} voci: " + ", ".join(voci[:30]))
+            for gruppo in (await foto._voci(afc, ridotte))[:2]:
+                dentro, campione = posixpath.join(ridotte, gruppo), []
+                voci = await foto._voci(afc, dentro)
+                for nome in voci[:6]:
+                    try:
+                        peso = (await afc.stat(posixpath.join(dentro, nome)))["st_size"]
+                    except ex.AfcException:
+                        peso = "?"
+                    campione.append(f"{nome[36:] or nome[-12:]}={peso}")
+                dati["struttura"].append(f"{dentro}: {len(voci)} voci: " + ", ".join(campione))
         return dati
     finally:
         await telefono.close()

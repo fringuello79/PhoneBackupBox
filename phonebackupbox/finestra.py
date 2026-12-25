@@ -14,11 +14,11 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from . import DONATE_URL, DRIVER_URL, PRIVACY_URL, PROJECT_URL, RELEASES_URL, __version__, aggiorna, lingua, motore
 from .aspetto import STILE, Barra, Dono, Principale, Scelta, Scheda, Spia, Testata
-from .foto import CRITERI, Esito
+from .foto import CRITERI, Esito, solo_su_icloud
 from .lingua import t
 
 ICONA = str(Path(__file__).with_name("icona.png"))
-GB = motore.GB
+GB, GIGA = motore.GB, motore.GIGA
 
 
 class Lavoro(QObject):
@@ -311,9 +311,9 @@ class Finestra(QMainWindow):
         riga.setContentsMargins(11, 6, 8, 6)
         self.testo_nota = self._etichetta("", "testoavviso")
         riga.addWidget(self.testo_nota, 1)
-        recupera = QPushButton(t("Come recuperarle"))
-        recupera.clicked.connect(self.recupero)
-        riga.addWidget(recupera)
+        self.b_recupera = QPushButton(t("Come recuperarle"))
+        self.b_recupera.clicked.connect(self.recupero)
+        riga.addWidget(self.b_recupera)
         self.nota.hide()
         bordo = QHBoxLayout()
         bordo.setContentsMargins(6, 0, 6, 3)
@@ -389,11 +389,18 @@ class Finestra(QMainWindow):
         menu.exec(self.b_dono.mapToGlobal(self.b_dono.rect().bottomLeft()))
 
     def mostra_nota(self, dati):
-        """Finita l'analisi delle foto: dice quante ce ne sono davvero nel telefono."""
-        quante, byte = dati
-        self.testo_nota.setText(t(
-            "Nel telefono ci sono {} foto e video ({:.1f} GB): li copio tutti. Se nell'app Foto ne vedi di più, "
-            "le altre non sono nel telefono: stanno solo su iCloud e dal cavo non si possono copiare.", quante, byte / GB))
+        """Finita l'analisi delle foto: dice quante ce ne sono davvero nel telefono e quante solo su iCloud."""
+        file, byte, quante, attivo = dati
+        mancano = solo_su_icloud(quante, file, attivo)
+        if mancano:
+            self.testo_nota.setText(t(
+                "Nel telefono ci sono solo {} file originali ({:.1f} GB), e li copio tutti. Le altre foto e video, "
+                "circa {}, non sono nel telefono: stanno su iCloud e dal cavo non si possono copiare.",
+                file, byte / GIGA, mancano))
+        else:
+            self.testo_nota.setText(t("Nel telefono ci sono {} foto e video ({:.1f} GB): li copio tutti.",
+                                      file, byte / GIGA))
+        self.b_recupera.setVisible(bool(mancano))
         self.nota.show()
 
     def recupero(self):
@@ -421,30 +428,35 @@ class Finestra(QMainWindow):
 
     def memoria_letta(self, d):
         self.stato.setText(t("iPhone collegato."))
-        g, aree = d["grezzi"], d["aree"]
+        g, aree, numeri = d["grezzi"], d["aree"], motore.spazio(d["grezzi"])
         righe = [t("Memoria di «{}»", d["nome"]), ""]
-        if {"TotalDiskCapacity", "TotalDataCapacity", "TotalDataAvailable"} <= set(g):
-            righe += [t("Capienza del telefono: {:.0f} GB", g["TotalDiskCapacity"] / GB),
-                      t("Occupati: {:.0f} GB · Disponibili: {:.0f} GB",
-                        (g["TotalDataCapacity"] - g["TotalDataAvailable"]) / GB, g["TotalDataAvailable"] / GB),
-                      t("Sono i numeri che l'iPhone comunica al computer."), ""]
-        quante, byte = (sum(a[i] for a in aree.values()) for i in (0, 1))
-        righe.append(t("Foto e video presenti nel telefono: {} file, {:.1f} GB", quante, byte / GB))
+        if numeri:
+            righe += [t("Capienza del telefono: {:.0f} GB", numeri[0] / GIGA),
+                      t("Occupati: circa {:.0f} GB · Liberi: circa {:.0f} GB", numeri[1] / GIGA, numeri[2] / GIGA),
+                      t("Cosa occupa lo spazio lo vedi sull'iPhone: Impostazioni > Generali > Spazio iPhone."), ""]
+        file, byte = (sum(a[i] for nome, a in aree.items() if nome != "modificate") for i in (0, 1))
+        if d["libreria"]:
+            righe.append(t("Foto e video nella tua libreria: circa {}", d["libreria"]))
+        righe.append(t("Originali presenti nel telefono: {} file, {:.1f} GB", file, byte / GIGA))
         for area, nome in (("rullino", t("scattati o salvati su questo telefono")),
-                           ("icloud", t("originali scaricati da iCloud")), ("modificate", t("versioni modificate"))):
+                           ("icloud", t("scaricati da iCloud")), ("modificate", t("versioni modificate, in più"))):
             if area in aree:
-                righe.append("   · " + t("{}: {} file, {:.1f} GB", nome, aree[area][0], aree[area][1] / GB))
-        righe += ["", t(
-            "Perché nelle Impostazioni dell'iPhone lo spazio occupato può essere molto di più?\n"
-            "Di solito perché l'iPhone conta come «occupato» anche quello che può cancellare da solo quando gli "
-            "serve spazio: copie di foto che stanno già su iCloud, file temporanei delle app, musica e video "
-            "scaricati. Al computer comunica solo i dati che restano di sicuro nel telefono.\n\n"
-            "E le foto? Qui sopra sono contate quelle che ci sono davvero nel telefono. Se nell'app Foto ne vedi "
-            "di più, le altre stanno solo su iCloud: nel telefono c'è solo la miniatura.")]
+                righe.append("   · " + t("{}: {} file, {:.1f} GB", nome, aree[area][0], aree[area][1] / GIGA))
+        mancano = solo_su_icloud(d["libreria"], file, d["icloud_attivo"])
+        if mancano:
+            righe += ["", t(
+                "Su questo iPhone è attivo «Foto di iCloud». Gli originali di circa {} foto e video non sono nel "
+                "telefono: stanno su iCloud, e nel telefono c'è solo una versione ridotta per guardarli. Dal cavo "
+                "si possono copiare solo gli originali presenti.", mancano)]
+        elif d["icloud_attivo"]:
+            righe += ["", t("Su questo iPhone è attivo «Foto di iCloud», ma gli originali risultano quasi tutti "
+                            "nel telefono.")]
+        else:
+            righe += ["", t("«Foto di iCloud» non risulta attivo: le foto dovrebbero essere tutte nel telefono.")]
         tecnici = "\n".join([f"PhoneBackupBox {__version__} · {d['modello']} · iOS {d['ios']}",
                              *(f"{k}: {v}" for k, v in sorted(g.items())),
                              *(f"{k}: {v[0]} file, {v[1]} byte" for k, v in sorted(aree.items())),
-                             f"miniature: {d['miniature']}", "PhotoData: " + ", ".join(d["cartelle"])])
+                             f"libreria: {d['libreria']} · iCloud attivo: {d['icloud_attivo']}", *d["struttura"]])
         scelta = self._mostra(QMessageBox.Icon.Information, "\n".join(righe),
                               (t("Come recuperare le foto di iCloud"), QMessageBox.ButtonRole.ActionRole),
                               (t("Copia dettagli tecnici"), QMessageBox.ButtonRole.ActionRole),
@@ -698,7 +710,7 @@ class Finestra(QMainWindow):
         self.nome.setText(info["nome"])
         testo = f"iOS {info['ios']}"
         if info["usati"]:
-            testo += " · " + t("{:.0f} GB occupati", info["usati"] / GB)
+            testo += " · " + t("circa {:.0f} GB occupati su {:.0f}", info["usati"] / GIGA, info["totale"] / GIGA)
         ultimo = self.ricordi.value("ultimo/" + info["udid"], "", str)
         testo += "\n" + (t("Ultima copia: {}", ultimo) if ultimo else t("Nessuna copia fatta finora con PhoneBackupBox"))
         self.b_password.setVisible(info["codificato"])
@@ -772,7 +784,7 @@ class Finestra(QMainWindow):
             if usati and liberi < usati and not self.chiedi(t(
                     "Liberi sul disco: {:.0f} GB. Occupati sull'iPhone: {:.0f} GB.\n\n"
                     "Il backup potrebbe non starci, a meno che non sia l'aggiornamento di uno già fatto. Continuo?",
-                    liberi / GB, usati / GB)):
+                    liberi / GB, usati / GIGA)):
                 return None
             if self.codifica.isChecked() and not info["codificato"]:
                 d = DialogoPassword(self)
@@ -786,7 +798,7 @@ class Finestra(QMainWindow):
             conto = Esito()  # resta lo stesso se la copia riparte dopo un'interruzione
             self.lancia(lambda l: motore.con_ripresa(
                 lambda av: motore.solo_foto(cartella, criterio, data_nome, modificate, av, l.stato.emit, conto,
-                                            lambda quante, byte: l.nota.emit((quante, byte))),
+                                            lambda *dati: l.nota.emit(dati)),
                 cartella, lambda *a: l.avanza.emit(a), l.stato.emit), self.foto_finite, True)
         else:
             self.percento = "backup"

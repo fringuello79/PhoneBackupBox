@@ -146,6 +146,8 @@ class Finestra(QMainWindow):
         return e
 
     def _costruisci(self):
+        # portatili e schermi ingranditi: stessa finestra, più raccolta
+        compatta = self.screen().availableGeometry().height() < 800
         fondo = QWidget()
         fondo.setObjectName("fondo")
         self.setCentralWidget(fondo)
@@ -154,6 +156,8 @@ class Finestra(QMainWindow):
         esterno.setSpacing(0)
         testata = Testata("PhoneBackupBox", t("Il tuo iPhone al sicuro, sul disco che scegli tu"))
         alto = QHBoxLayout(testata)
+        if compatta:
+            testata.setFixedHeight(76)
         alto.setContentsMargins(0, 14, 20, 0)
         alto.addStretch()
         self.b_lingua = QPushButton("English" if lingua.attuale == "it" else "Italiano")
@@ -182,7 +186,7 @@ class Finestra(QMainWindow):
 
         scheda = Scheda()
         s = QHBoxLayout(scheda)
-        s.setContentsMargins(12, 7, 14, 7)
+        s.setContentsMargins(12, 2 if compatta else 7, 14, 2 if compatta else 7)
         s.setSpacing(12)
         self.spia = Spia()
         s.addWidget(self.spia)
@@ -206,8 +210,8 @@ class Finestra(QMainWindow):
 
         scheda = Scheda()
         fuori, v = v, QVBoxLayout(scheda)
-        v.setContentsMargins(14, 8, 14, 8)
-        v.setSpacing(5)
+        v.setContentsMargins(14, 5 if compatta else 8, 14, 4 if compatta else 8)
+        v.setSpacing(3 if compatta else 5)
         fuori.addWidget(scheda)
         v.addWidget(self._etichetta("1. " + t("Cosa salvare"), "sezione"))
         scelte = QHBoxLayout()
@@ -216,6 +220,8 @@ class Finestra(QMainWindow):
         self.b_foto = Scelta(t("Solo foto e video\nCopiati in cartelle ordinate"), "foto")
         for i, b in enumerate((self.b_tutto, self.b_foto)):
             b.toggled.connect(lambda si, i=i: si and self.pagine.setCurrentIndex(i))
+            if compatta:
+                b.setFixedHeight(68)
             scelte.addWidget(b, 1)
         v.addLayout(scelte)
 
@@ -224,6 +230,7 @@ class Finestra(QMainWindow):
         l1, l2 = QVBoxLayout(p1), QVBoxLayout(p2)
         for l in (l1, l2):
             l.setContentsMargins(2, 2, 2, 2)
+            l.setSpacing(5)
         self.codifica = QCheckBox(t("Proteggi il backup con una password (lo cripta)"))
         self.codifica.setToolTip(t("Solo un backup criptato contiene anche password salvate, dati Salute e Wi-Fi."))
         self.b_password = QPushButton(t("Cambia o togli..."))
@@ -238,7 +245,6 @@ class Finestra(QMainWindow):
             "nota"))
         self.b_ripristina = QPushButton(t("Come si ripristina..."))
         self.b_ripristina.clicked.connect(self.ripristina)
-        l1.addWidget(self.b_ripristina, 0, Qt.AlignmentFlag.AlignLeft)
         l1.addStretch()
         riga = QHBoxLayout()
         riga.addWidget(QLabel(t("Ordina per")))
@@ -256,13 +262,12 @@ class Finestra(QMainWindow):
             "nota"))
         self.pagine.addWidget(p1)
         self.pagine.addWidget(p2)
-        self.pagine.setMinimumHeight(122)
         v.addWidget(self.pagine)
 
         scheda = Scheda()
         v = QVBoxLayout(scheda)
-        v.setContentsMargins(14, 8, 14, 11)
-        v.setSpacing(5)
+        v.setContentsMargins(14, 5 if compatta else 8, 14, 7 if compatta else 11)
+        v.setSpacing(3 if compatta else 5)
         fuori.addWidget(scheda)
         fuori.addStretch()
         v.addWidget(self._etichetta("2. " + t("Dove salvare"), "sezione"))
@@ -290,6 +295,8 @@ class Finestra(QMainWindow):
         self.stato.setContentsMargins(7, 0, 7, 0)
         v.addWidget(self.stato)
         self.b_avvia = Principale(t("Avvia"))
+        if compatta:
+            self.b_avvia.setFixedHeight(52)
         self.b_avvia.clicked.connect(self.avvia)
         v.addWidget(self.b_avvia)
 
@@ -300,6 +307,7 @@ class Finestra(QMainWindow):
         caffe.setToolTip(t("Donazione volontaria con PayPal. Il programma resta gratuito e completo."))
         caffe.clicked.connect(lambda: self.apri(DONATE_URL))
         piede.addWidget(caffe)
+        piede.addWidget(self.b_ripristina)
         piede.addStretch()
         self.b_aggiorna = QPushButton()
         self.b_aggiorna.setObjectName("aggiorna")
@@ -318,7 +326,7 @@ class Finestra(QMainWindow):
         fondo.setFocus()  # nessun pulsante evidenziato all'apertura
         self.setFixedWidth(690)
         self.setMinimumHeight(420)
-        serve = testata.height() + sopra.sizeHint().height() + sotto.sizeHint().height() + 16
+        serve = testata.height() + sopra.sizeHint().height() + sotto.sizeHint().height() + 6
         schermo = self.screen().availableGeometry()
         self.resize(690, min(serve, schermo.height() - 44))  # 44: barra del titolo
         self.move(schermo.x() + (schermo.width() - 690) // 2,

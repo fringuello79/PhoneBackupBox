@@ -149,7 +149,8 @@ class Testata(QWidget):
         p.fillRect(QRectF(0, a - 1, l, 1), QColor(255, 255, 255, 60))
         p.fillRect(QRectF(0, a, l, 4), _sfuma(a, a + 4, (0, (4, 50, 48, 70)), (1, (4, 50, 48, 0))))
         d = self.devicePixelRatioF()
-        logo = self.logo.scaled(round(78 * d), round(78 * d), Qt.AspectRatioMode.KeepAspectRatio,
+        lato = a - 10
+        logo = self.logo.scaled(round(lato * d), round(lato * d), Qt.AspectRatioMode.KeepAspectRatio,
                                 Qt.TransformationMode.SmoothTransformation)
         logo.setDevicePixelRatio(d)
         p.drawPixmap(QPointF(18, 5), logo)
@@ -157,10 +158,10 @@ class Testata(QWidget):
         for colore, giu in ((QColor(0, 45, 42, 110), 1), (QColor("white"), 0)):
             p.setPen(colore)
             p.setFont(f)
-            p.drawText(QPointF(106, 42 + giu), self.titolo)
+            p.drawText(QPointF(106, a * 0.48 + giu), self.titolo)
         p.setPen(QColor("#e2fbf6"))
         p.setFont(_carattere(self, 14))
-        p.drawText(QPointF(107, 64), self.sotto)
+        p.drawText(QPointF(107, a * 0.48 + 22), self.sotto)
 
 
 class Scheda(QFrame):

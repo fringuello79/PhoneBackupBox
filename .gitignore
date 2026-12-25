@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+/dist/
+/build/avvio/
+/build/PhoneBackupBox/
+/build/*.exe
+/build/SHA256SUMS.txt
+/licenze/
+*.spec

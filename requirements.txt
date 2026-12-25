@@ -1,0 +1,2 @@
+pymobiledevice3==11.83.2
+PySide6-Essentials==6.12.1

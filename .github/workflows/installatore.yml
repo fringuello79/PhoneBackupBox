@@ -1,0 +1,97 @@
+# PhoneBackupBox — © 2026 fringuello79 — GPL-3.0-or-later
+# Costruisce l'installatore per Windows, lo installa e lo apre davvero; con un tag vX.Y.Z pubblica la Release.
+name: Installatore Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      ver: ${{ steps.ver.outputs.ver }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Librerie
+        run: python -m pip install -r requirements.txt
+      - name: Licenze delle librerie
+        run: python -X utf8 build/licenze.py licenze
+      - name: Strumenti di prova e costruzione
+        run: python -m pip install pyinstaller pytest Pillow
+      - name: Versione
+        id: ver
+        run: |
+          ver=$(python -c "import phonebackupbox; print(phonebackupbox.__version__)" | tr -d '\r')
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$ver" ]]; then
+            echo "::error::Il tag deve essere v$ver"; exit 1
+          fi
+      - name: Prove
+        run: python -X utf8 -m pytest -q
+      - name: Programma
+        run: |
+          python -m PyInstaller --noconfirm --windowed --name PhoneBackupBox --icon build/icona.ico --paths . \
+            --add-data "phonebackupbox/icona.png;phonebackupbox" --add-data "phonebackupbox/freccia.png;phonebackupbox" --collect-data pymobiledevice3 \
+            --recursive-copy-metadata pymobiledevice3 --exclude-module IPython build/avvio.py
+          cp -r licenze dist/PhoneBackupBox/licenze
+          cp LICENSE dist/PhoneBackupBox/licenze/PhoneBackupBox-GPL-3.0.txt
+      - name: NSIS
+        run: test -f "/c/Program Files (x86)/NSIS/makensis.exe" || choco install nsis -y --no-progress
+      - name: Installatore
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DVER=${{ steps.ver.outputs.ver }}" build\installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "installatore non creato" }
+      - name: Installa e apre
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem build\PhoneBackupBox-*-Setup.exe).FullName -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\PhoneBackupBox\PhoneBackupBox.exe"
+          $env:QT_QPA_PLATFORM = "windows"
+          $p = Start-Process $exe -ArgumentList '--prova' -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "il programma non risponde" }
+          if ($p.ExitCode -ne 0) { throw "avvio non riuscito: $($p.ExitCode)" }
+      - name: SHA-256
+        run: |
+          cd build
+          mv PhoneBackupBox-*-Setup.exe PhoneBackupBox-Setup.exe
+          sha256sum PhoneBackupBox-Setup.exe | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installatore
+          path: |
+            build/PhoneBackupBox-Setup.exe
+            build/SHA256SUMS.txt
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: installatore
+          path: dist
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - "${{ needs.build.outputs.ver }}" > note.md <<'PY'
+          import re, sys
+          t = open("CHANGELOG.md", encoding="utf-8").read()
+          print(re.search(r"^## " + re.escape(sys.argv[1]) + r"\b[^\n]*\n(.*?)(?=^## |\Z)", t, re.S | re.M).group(1).strip())
+          PY
+          gh release create "$GITHUB_REF_NAME" dist/PhoneBackupBox-Setup.exe dist/SHA256SUMS.txt --verify-tag \
+            --title "PhoneBackupBox ${{ needs.build.outputs.ver }}" --notes-file note.md

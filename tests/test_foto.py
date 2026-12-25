@@ -1,0 +1,128 @@
+# PhoneBackupBox — © 2026 fringuello79 — GPL-3.0-or-later
+import asyncio
+import io
+import struct
+from datetime import datetime
+
+import pytest
+from PIL import Image
+from pymobiledevice3.exceptions import AfcException
+
+from phonebackupbox import foto
+from phonebackupbox.date import data_foto, data_video
+
+RISERVA = datetime(2020, 2, 3, 4, 5, 6)
+
+
+def jpeg(quando="2024:07:14 10:20:30"):
+    im, b = Image.new("RGB", (8, 8)), io.BytesIO()
+    e = Image.Exif()
+    e.get_ifd(0x8769)[0x9003] = quando
+    im.save(b, "JPEG", exif=e)
+    return b.getvalue()
+
+
+def heic(quando="2023:01:02 03:04:05"):
+    """Contenitore finto: come negli HEIC veri, il blocco Exif è in mezzo al file."""
+    d = jpeg(quando)
+    return b"\0\0\0\x18ftypheic" + b"\1" * 5000 + d[d.index(b"Exif\0\0"):] + b"\2" * 900
+
+
+def mov(iso=b"2022-08-09T21:30:00+0200"):
+    utc = int((datetime(2021, 5, 6, 12) - datetime(1904, 1, 1)).total_seconds())
+    moov = b"moov" + b"\0\0\0\x6cmvhd" + b"\0" * 4 + struct.pack(">I", utc) + b"\0" * 90
+    if iso:
+        moov += b"mdtacom.apple.quicktime.creationdate" + b"\0" * 20 + iso
+    return b"\0\0\0\x14ftypqt  " + b"\3" * 3_000_000 + moov
+
+
+class Afc:
+    def __init__(self, file, rotti=()):
+        self.file, self.rotti, self.aperti = file, rotti, {}
+
+    async def listdir(self, p):
+        if p == "/DCIM":
+            return [".MISC", "100APPLE", "101APPLE"]
+        return [f.rsplit("/", 1)[1] for f in self.file if f.startswith(p + "/")]
+
+    async def isdir(self, p):
+        return True
+
+    async def stat(self, p):
+        return {"st_size": len(self.file[p]), "st_mtime": RISERVA, "st_birthtime": RISERVA}
+
+    async def fopen(self, p):
+        if p in self.rotti:
+            raise AfcException("illeggibile", 1)
+        self.aperti[1] = io.BytesIO(self.file[p])
+        return 1
+
+    async def fread(self, h, n):
+        return self.aperti[h].read(n)
+
+    async def fclose(self, h):
+        pass
+
+
+FILE = {"/DCIM/100APPLE/IMG_0001.JPG": jpeg(), "/DCIM/100APPLE/IMG_0002.HEIC": heic(),
+        "/DCIM/100APPLE/IMG_0003.MOV": mov(), "/DCIM/101APPLE/IMG_0001.JPG": jpeg("2024:07:20 01:01:01"),
+        "/DCIM/101APPLE/IMG_0004.PNG": b"niente data", "/DCIM/101APPLE/IMG_0002.AAE": b"x"}
+
+
+def copia(afc, dove, criterio="mese", nome=False):
+    return asyncio.run(foto.copia(afc, "udid", dove, criterio, nome, lambda *a: None))
+
+
+def nomi(e):
+    return sorted(p.relative_to(e.cartella).as_posix() for p in e.cartella.rglob("*")
+                  if p.is_file() and p.name != foto.INDICE)
+
+
+def test_date(tmp_path):
+    f = tmp_path / "f"
+    f.write_bytes(jpeg())
+    assert data_foto(f) == datetime(2024, 7, 14, 10, 20, 30)
+    f.write_bytes(heic())
+    assert data_foto(f) == datetime(2023, 1, 2, 3, 4, 5)
+    f.write_bytes(mov())
+    assert data_video(f) == datetime(2022, 8, 9, 21, 30)
+    f.write_bytes(mov(None))
+    assert data_video(f).date() == datetime(2021, 5, 6).date()
+    f.write_bytes(b"Exif\0\0II*\0\xff\xff\xff\xff")
+    assert data_foto(f) is None
+
+
+def test_ordine_doppioni_e_ripresa(tmp_path):
+    e = copia(Afc(FILE), tmp_path)
+    assert e.copiati == 5 and not e.errori
+    assert nomi(e) == ["2020/2020-02/IMG_0004.PNG", "2022/2022-08/IMG_0003.MOV",
+                       "2023/2023-01/IMG_0002.HEIC", "2024/2024-07/IMG_0001 (2).JPG",
+                       "2024/2024-07/IMG_0001.JPG"]
+    assert (e.cartella / "2023/2023-01/IMG_0002.HEIC").read_bytes() == heic()
+    e = copia(Afc(FILE), tmp_path)
+    assert (e.copiati, e.gia_presenti) == (0, 5)
+    (e.cartella / "2022/2022-08/IMG_0003.MOV").unlink()
+    e = copia(Afc(FILE), tmp_path)
+    assert (e.copiati, e.gia_presenti) == (1, 4)
+
+
+@pytest.mark.parametrize("criterio,atteso", [
+    ("anno", "2024/IMG_0001.JPG"), ("giorno", "2024/2024-07/2024-07-14/IMG_0001.JPG"),
+    ("tipo", "Video/2022/IMG_0003.MOV"), ("telefono", "101APPLE/IMG_0001.JPG")])
+def test_criteri(tmp_path, criterio, atteso):
+    assert atteso in nomi(copia(Afc(FILE), tmp_path, criterio))
+
+
+def test_data_nel_nome(tmp_path):
+    assert "2024/2024-07-14_10.20.30_IMG_0001.JPG" in nomi(copia(Afc(FILE), tmp_path, "anno", True))
+
+
+def test_file_illeggibile_non_ferma(tmp_path):
+    e = copia(Afc(FILE, ["/DCIM/100APPLE/IMG_0002.HEIC"]), tmp_path)
+    assert e.copiati == 4 and len(e.errori) == 1
+
+
+def test_spazio(tmp_path, monkeypatch):
+    monkeypatch.setattr(foto.shutil, "disk_usage", lambda p: type("D", (), {"free": 10}))
+    with pytest.raises(foto.SpazioInsufficiente):
+        copia(Afc(FILE), tmp_path)

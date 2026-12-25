@@ -3,6 +3,7 @@
 import json
 import os
 import posixpath
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,9 +37,14 @@ class Esito:
     cartella: Path = None
 
 
-def sottocartella(criterio, d, estensione, origine):
+def nome_sicuro(nome):
+    """Il nome arriva dal telefono: niente caratteri che per Windows sono cartelle o comandi."""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", nome).rstrip(". ") or "_"
+
+
+def sottocartella(criterio, d, estensione, album):
     if criterio == "telefono":
-        return Path(posixpath.basename(posixpath.dirname(origine)))
+        return Path(nome_sicuro(album))
     if criterio == "anno":
         return Path(f"{d:%Y}")
     if criterio == "giorno":
@@ -71,7 +77,16 @@ def _scrivi_indice(file, dati):
     os.replace(provvisorio, file)
 
 
-async def elenca(afc):
+async def _voci(afc, cartella):
+    """Contenuto di una cartella del telefono, vuoto se non c'è."""
+    try:
+        return sorted(n for n in await afc.listdir(cartella) if not n.startswith("."))
+    except AfcException:
+        return []
+
+
+async def elenca(afc, modificate=False):
+    """(percorso sul telefono, dati, nome da dare, album) di ogni foto e video del rullino."""
     trovati = []
     for cartella in sorted(await afc.listdir("/DCIM")):
         percorso = posixpath.join("/DCIM", cartella)
@@ -80,7 +95,17 @@ async def elenca(afc):
         for nome in sorted(await afc.listdir(percorso)):
             if posixpath.splitext(nome)[1].lower() in FOTO | VIDEO:
                 file = posixpath.join(percorso, nome)
-                trovati.append((file, await afc.stat(file)))
+                trovati.append((file, await afc.stat(file), nome, cartella))
+        if modificate:
+            # le modifiche fatte nell'app Foto stanno a parte: .../IMG_0001/Adjustments/FullSizeRender.heic
+            base = posixpath.join("/PhotoData/Mutations/DCIM", cartella)
+            for foto in await _voci(afc, base):
+                dentro = posixpath.join(base, foto, "Adjustments")
+                for nome in await _voci(afc, dentro):
+                    radice, est = posixpath.splitext(nome)
+                    if radice == "FullSizeRender" and est.lower() in FOTO | VIDEO:
+                        file = posixpath.join(dentro, nome)
+                        trovati.append((file, await afc.stat(file), f"{foto}_edit{est}", cartella))
     return trovati
 
 
@@ -102,7 +127,7 @@ async def _scarica(afc, origine, dimensione, destinazione, letto):
         raise OSError(f"copia incompleta di {origine}")
 
 
-async def copia(afc, udid, base, criterio, data_nel_nome, avanzamento):
+async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzamento):
     """Copia i file nuovi. `avanzamento(byte_fatti, byte_totali, n, totale)`."""
     radice = Path(base) / CARTELLA
     radice.mkdir(parents=True, exist_ok=True)
@@ -112,7 +137,7 @@ async def copia(afc, udid, base, criterio, data_nel_nome, avanzamento):
     esito = Esito(cartella=radice)
 
     da_fare = []
-    for origine, st in await elenca(afc):
+    for origine, st, nome, album in await elenca(afc, modificate):
         impronta = [st["st_size"], int(st["st_mtime"].timestamp())]
         noto = noti.get(origine)
         if noto and noto[:2] == impronta:
@@ -120,16 +145,16 @@ async def copia(afc, udid, base, criterio, data_nel_nome, avanzamento):
             if copia_fatta.is_file() and copia_fatta.stat().st_size == impronta[0]:
                 esito.gia_presenti += 1
                 continue
-        da_fare.append((origine, st, impronta))
+        da_fare.append((origine, st, impronta, nome, album))
 
-    totale = sum(i[0] for _, _, i in da_fare)
+    totale = sum(voce[2][0] for voce in da_fare)
     if shutil.disk_usage(radice).free < totale + (50 << 20):
         raise SpazioInsufficiente(totale)
 
     fatti = 0
     parziale = radice / ".phonebackupbox-in-corso"
     try:
-        for n, (origine, st, impronta) in enumerate(da_fare, 1):
+        for n, (origine, st, impronta, nome, album) in enumerate(da_fare, 1):
             inizio = fatti
 
             def letto(quanti):
@@ -144,12 +169,12 @@ async def copia(afc, udid, base, criterio, data_nel_nome, avanzamento):
                 esito.errori.append(f"{origine}: {e}")
                 fatti = inizio + impronta[0]
                 continue
-            nome = posixpath.basename(origine)
+            nome = nome_sicuro(nome)
             estensione = posixpath.splitext(nome)[1].lower()
             d = data_scatto(parziale, estensione, min(st["st_mtime"], st["st_birthtime"]))
             if data_nel_nome:
                 nome = f"{d:%Y-%m-%d_%H.%M.%S}_{nome}"
-            cartella = radice / sottocartella(criterio, d, estensione, origine)
+            cartella = radice / sottocartella(criterio, d, estensione, album)
             cartella.mkdir(parents=True, exist_ok=True)
             finale = nome_libero(cartella / nome)
             os.replace(parziale, finale)

@@ -24,8 +24,6 @@ jobs:
           python-version: "3.13"
       - name: Librerie
         run: python -m pip install -r requirements.txt
-      - name: Licenze delle librerie
-        run: python -X utf8 build/licenze.py licenze
       - name: Strumenti di prova e costruzione
         run: python -m pip install pyinstaller pytest Pillow
       - name: Versione
@@ -40,11 +38,12 @@ jobs:
         run: python -X utf8 -m pytest -q
       - name: Programma
         run: |
-          python -m PyInstaller --noconfirm --windowed --name PhoneBackupBox --icon build/icona.ico --paths . \
-            --add-data "phonebackupbox/icona.png;phonebackupbox" --add-data "phonebackupbox/freccia.png;phonebackupbox" --collect-data pymobiledevice3 \
-            --recursive-copy-metadata pymobiledevice3 --exclude-module IPython build/avvio.py
-          cp -r licenze dist/PhoneBackupBox/licenze
+          python -m PyInstaller --noconfirm build/phonebackupbox.spec
+          python -X utf8 build/licenze.py dist/PhoneBackupBox/licenze
           cp LICENSE dist/PhoneBackupBox/licenze/PhoneBackupBox-GPL-3.0.txt
+          cat dist/PhoneBackupBox/licenze/ELENCO.txt
+          # componenti che non devono esserci: codec, driver, risorse non necessarie
+          if find dist -iname '*wintun*' -o -iname '*avcodec*' -o -iname '*x26[45]*' -o -iname '*heif*' | grep .; then exit 1; fi
       - name: NSIS
         run: test -f "/c/Program Files (x86)/NSIS/makensis.exe" || choco install nsis -y --no-progress
       - name: Installatore
@@ -66,6 +65,64 @@ jobs:
           cd build
           mv PhoneBackupBox-*-Setup.exe PhoneBackupBox-Setup.exe
           sha256sum PhoneBackupBox-Setup.exe | tee SHA256SUMS.txt
+      - name: Pacchetto per il Microsoft Store
+        shell: pwsh
+        run: |
+          $sdk = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1).DirectoryName
+          "SDK=$sdk" >> $env:GITHUB_ENV
+          Copy-Item dist\PhoneBackupBox msix -Recurse
+          python build\icona.py msix\Assets
+          (Get-Content build\msix\AppxManifest.xml -Raw -Encoding utf8).Replace('{VERSIONE}', '${{ steps.ver.outputs.ver }}') | Set-Content msix\AppxManifest.xml -Encoding utf8
+          Push-Location msix
+          & "$sdk\makepri.exe" createconfig /cf ..\pri.xml /dq en-us /o
+          & "$sdk\makepri.exe" new /pr . /cf ..\pri.xml /of resources.pri /o | Select-Object -Last 3
+          Pop-Location
+          & "$sdk\makeappx.exe" pack /d msix /p "PhoneBackupBox-${{ steps.ver.outputs.ver }}-Store.msix" /o | Select-Object -Last 2
+          if ($LASTEXITCODE -ne 0) { throw "pacchetto non creato" }
+      # certificato di prova usa e getta: il pacchetto da caricare resta senza firma, lo firma Microsoft
+      - name: Installa e apre il pacchetto dello Store
+        shell: pwsh
+        run: |
+          Copy-Item PhoneBackupBox-*-Store.msix prova.msix
+          $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=8996ADD5-BD72-4563-B3A0-3BBBF2AF8C40' -CertStoreLocation Cert:\CurrentUser\My
+          Export-Certificate $c -FilePath prova.cer | Out-Null
+          Import-Certificate prova.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          & "$env:SDK\signtool.exe" sign /fd SHA256 /sha1 $c.Thumbprint prova.msix
+          if ($LASTEXITCODE -ne 0) { throw "firma di prova non riuscita" }
+          powershell -NoProfile -Command "Add-AppxPackage prova.msix; (Get-AppxPackage fringuello79.PhoneBackupBox).PackageFamilyName" | Tee-Object -Variable pfn
+          Start-Process explorer.exe "shell:AppsFolder\$($pfn | Select-Object -Last 1)!PhoneBackupBox"
+          Start-Sleep 25
+          $p = Get-Process PhoneBackupBox -ErrorAction SilentlyContinue
+          if (-not $p) { throw "l'app dello Store non si apre" }
+          "aperta: $($p.Path) finestra: $($p.MainWindowTitle)"
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $im = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($im).CopyFromScreen(0, 0, 0, 0, $im.Size)
+          $im.Save("$pwd\schermo.png")
+          $p | Stop-Process
+      - name: Controllo ufficiale di Microsoft (WACK)
+        continue-on-error: true
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath "$pwd\prova.msix" -reportoutputpath "$pwd\wack.xml" | Select-Object -Last 5
+          [xml]$r = Get-Content wack.xml
+          "ESITO: $($r.REPORT.OVERALL_RESULT)"
+          $r.SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText) | $($_.NAME) | $(($_.MESSAGES.MESSAGE | ForEach-Object TEXT | Select-Object -First 4) -join ' ; ')" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: PhoneBackupBox-*-Store.msix
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controlli
+          path: |
+            schermo.png
+            wack.xml
       - uses: actions/upload-artifact@v4
         with:
           name: installatore

@@ -43,7 +43,10 @@ class Afc:
     async def listdir(self, p):
         if p == "/DCIM":
             return [".MISC", "100APPLE", "101APPLE"]
-        return [f.rsplit("/", 1)[1] for f in self.file if f.startswith(p + "/")]
+        voci = {f[len(p) + 1:].split("/")[0] for f in self.file if f.startswith(p + "/")}
+        if not voci:
+            raise AfcException("non c'è", 8)
+        return list(voci)
 
     async def isdir(self, p):
         return True
@@ -69,8 +72,8 @@ FILE = {"/DCIM/100APPLE/IMG_0001.JPG": jpeg(), "/DCIM/100APPLE/IMG_0002.HEIC": h
         "/DCIM/101APPLE/IMG_0004.PNG": b"niente data", "/DCIM/101APPLE/IMG_0002.AAE": b"x"}
 
 
-def copia(afc, dove, criterio="mese", nome=False):
-    return asyncio.run(foto.copia(afc, "udid", dove, criterio, nome, lambda *a: None))
+def copia(afc, dove, criterio="mese", nome=False, modificate=False):
+    return asyncio.run(foto.copia(afc, "udid", dove, criterio, nome, modificate, lambda *a: None))
 
 
 def nomi(e):
@@ -120,6 +123,19 @@ def test_data_nel_nome(tmp_path):
 def test_file_illeggibile_non_ferma(tmp_path):
     e = copia(Afc(FILE, ["/DCIM/100APPLE/IMG_0002.HEIC"]), tmp_path)
     assert e.copiati == 4 and len(e.errori) == 1
+
+
+def test_versioni_modificate(tmp_path):
+    file = {**FILE, "/PhotoData/Mutations/DCIM/100APPLE/IMG_0001/Adjustments/FullSizeRender.jpg": jpeg(),
+            "/PhotoData/Mutations/DCIM/100APPLE/IMG_0001/Adjustments/Adjustments.plist": b"x"}
+    assert copia(Afc(file), tmp_path).copiati == 5
+    e = copia(Afc(file), tmp_path, modificate=True)
+    assert (e.copiati, e.gia_presenti) == (1, 5) and "2024/2024-07/IMG_0001_edit.jpg" in nomi(e)
+
+
+def test_nomi_pericolosi():
+    assert foto.nome_sicuro("..\\..\\x:y.jpg") == ".._.._x_y.jpg"
+    assert foto.nome_sicuro("..") == "_"
 
 
 def test_spazio(tmp_path, monkeypatch):

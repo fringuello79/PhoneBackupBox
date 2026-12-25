@@ -1,8 +1,11 @@
 # PhoneBackupBox — © 2026 fringuello79 — GPL-3.0-or-later
 """Dialogo con l'iPhone (tramite la libreria libera pymobiledevice3, GPL-3.0)."""
+import asyncio
 import ctypes
 import errno
+import os
 import plistlib
+import shutil
 import sys
 from pathlib import Path
 
@@ -31,10 +34,18 @@ async def collega():
     return await create_using_usbmux(usb[0].serial, connection_type="USB", pair_timeout=60)
 
 
+async def presente():
+    """Codice del primo iPhone collegato via cavo, oppure None. Non apre connessioni con il telefono."""
+    try:
+        return next((d.serial for d in await usbmux.list_devices() if d.is_usb), None)
+    except (ex.PyMobileDevice3Exception, OSError):
+        return None
+
+
 async def leggi_info():
     telefono = await collega()
     try:
-        info = {"nome": await telefono.get_value(key="DeviceName"),
+        info = {"udid": telefono.udid, "nome": await telefono.get_value(key="DeviceName"),
                 "ios": await telefono.get_value(key="ProductVersion"), "usati": None, "totale": None}
         try:
             d = await telefono.get_value("com.apple.disk_usage")
@@ -69,6 +80,22 @@ async def backup_completo(cartella, nuova_password, avanzamento, stato):
         await telefono.close()
 
 
+async def cambia_password(cartella, vecchia, nuova):
+    """Cambia la password del backup o, con `nuova` vuota, toglie la codifica."""
+    telefono = await collega()
+    try:
+        async with Mobilebackup2Service(telefono) as servizio:
+            try:
+                await servizio.change_password(cartella, old=vecchia, new=nuova)
+            except ex.PyMobileDevice3Exception as e:
+                if type(e) is not ex.PyMobileDevice3Exception:
+                    raise
+                raise Avviso(t("Password attuale sbagliata, oppure richiesta annullata sull'iPhone.")) from e
+            return await servizio.get_will_encrypt()
+    finally:
+        await telefono.close()
+
+
 def controlla(cartella):
     for nome in ("Manifest.db", "Manifest.plist", "Info.plist", "Status.plist"):
         f = cartella / nome
@@ -79,14 +106,67 @@ def controlla(cartella):
     return cartella, sum(f.stat().st_size for f in cartella.rglob("*") if f.is_file())
 
 
-async def solo_foto(cartella, criterio, data_nel_nome, avanzamento, stato):
+async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato):
     telefono = await collega()
     try:
         stato(t("Leggo l'elenco di foto e video..."))
         async with AfcService(telefono) as afc:
-            return await foto.copia(afc, telefono.udid, cartella, criterio, data_nel_nome, avanzamento)
+            return await foto.copia(afc, telefono.udid, cartella, criterio, data_nel_nome, modificate,
+                                    avanzamento)
     finally:
         await telefono.close()
+
+
+def trova_backup(cartella):
+    """Backup completi presenti nella cartella scelta (o la cartella stessa, se è un backup)."""
+    base = Path(cartella)
+    return [c for c in [base, *sorted(p for p in base.iterdir() if p.is_dir())] if (c / "Manifest.db").is_file()]
+
+
+def cartella_apple():
+    """Dove Dispositivi Apple e iTunes cercano i backup."""
+    nuova = Path.home() / "Apple" / "MobileSync" / "Backup"
+    vecchia = Path(os.environ.get("APPDATA", Path.home())) / "Apple Computer" / "MobileSync" / "Backup"
+    return vecchia if vecchia.is_dir() and not nuova.is_dir() and not dallo_store() else nuova
+
+
+async def prepara_ripristino(backup, avanzamento):
+    """Copia un backup dove lo vedono Dispositivi Apple e iTunes, senza mai sostituirne uno già presente."""
+    controlla(backup)
+    destinazione = cartella_apple() / backup.name
+    if destinazione.exists():
+        if destinazione.resolve() == backup.resolve():
+            return destinazione
+        raise Avviso(t("In «Dispositivi Apple» c'è già un backup di questo iPhone e non lo sostituisco. "
+                       "Se non ti serve, rinomina o sposta questa cartella e riprova:\n{}", destinazione))
+    file = [f for f in backup.rglob("*") if f.is_file()]
+    totale = sum(f.stat().st_size for f in file)
+    destinazione.parent.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(destinazione.parent).free < totale + GB:
+        raise foto.SpazioInsufficiente(totale + GB)
+    provvisoria = destinazione.with_name(destinazione.name + ".in-corso")
+    shutil.rmtree(provvisoria, ignore_errors=True)
+    fatti = 0
+    try:
+        for f in file:
+            arrivo = provvisoria / f.relative_to(backup)
+            arrivo.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, arrivo)
+            fatti += f.stat().st_size
+            avanzamento(100 * fatti / max(totale, 1))
+            await asyncio.sleep(0)  # permette di interrompere
+        provvisoria.rename(destinazione)
+    finally:
+        shutil.rmtree(provvisoria, ignore_errors=True)
+    return destinazione
+
+
+def dallo_store():
+    """True se il programma è installato dal Microsoft Store."""
+    if sys.platform != "win32":
+        return False
+    lunghezza = ctypes.c_uint32(0)
+    return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(lunghezza), None) != 15700
 
 
 def manca_driver(e):

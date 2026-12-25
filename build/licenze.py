@@ -1,5 +1,6 @@
 # PhoneBackupBox — © 2026 fringuello79 — GPL-3.0-or-later
-"""Raccoglie nella cartella indicata le licenze di tutte le librerie installate, da distribuire col programma."""
+"""Raccoglie nella cartella indicata le licenze delle librerie messe nel programma (elenco in build/moduli.txt,
+scritto dalla costruzione)."""
 import importlib.metadata as md
 import shutil
 import sys
@@ -9,7 +10,11 @@ dove = Path(sys.argv[1])
 dove.mkdir(parents=True, exist_ok=True)
 righe = ["Componenti di terze parti distribuiti con PhoneBackupBox.", "Il codice sorgente di ogni versione è su https://pypi.org",
          "Qt: https://download.qt.io - Python: https://www.python.org/downloads/source/", ""]
-for d in sorted(md.distributions(), key=lambda d: d.metadata["Name"].lower()):
+pacchetti = md.packages_distributions()
+nomi = {n for m in (Path(__file__).parent / "moduli.txt").read_text("utf-8").split() for n in pacchetti.get(m, [])}
+# PyInstaller: il suo avviatore è nel programma (GPL con eccezione che permette di distribuirlo)
+nomi |= {"pyinstaller"}
+for d in sorted((md.distribution(n) for n in nomi), key=lambda d: d.metadata["Name"].lower()):
     m = d.metadata
     licenza = m.get("License-Expression") or "; ".join(
         c.split("::")[-1].strip() for c in m.get_all("Classifier", []) if c.startswith("License ::")

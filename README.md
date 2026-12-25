@@ -25,7 +25,7 @@ L'installatore non ha una firma digitale, quindi Windows può mostrare «PC prot
 
 ## Da sapere
 
-- **Foto di iCloud:** si copia solo ciò che è sul telefono. Con «Ottimizza spazio iPhone» gli originali possono essere solo su iCloud.
+- **Foto di iCloud:** si copia solo ciò che è sul telefono. Con «Ottimizza spazio iPhone» gli originali possono essere solo su iCloud: il programma lo spiega e indica come recuperarli con gli strumenti di Apple.
 - **Sole foto e video:** questa copia non è criptata. Per proteggerla usa un disco criptato, per esempio con BitLocker.
 - **Password:** la codifica resta impostata sull'iPhone. Se perdi la password, il backup non si può ripristinare.
 - **Ripristino:** premi «Come si ripristina...». L'ultimo passaggio si fa con Dispositivi Apple o iTunes e sostituisce ciò che è sul telefono.
@@ -56,7 +56,7 @@ The installer is not digitally signed, so Windows may show “Windows protected 
 
 **Good to know**
 
-- **iCloud Photos:** only what is on the phone is copied. With “Optimize iPhone Storage” the originals may be only in iCloud.
+- **iCloud Photos:** only what is on the phone is copied. With “Optimize iPhone Storage” the originals may be only in iCloud: the program explains this and shows how to get them with Apple's own tools.
 - **Photos and videos only:** this copy is not encrypted. To protect it, use an encrypted drive, for example with BitLocker.
 - **Password:** encryption stays set on the iPhone. If you lose the password, the backup cannot be restored.
 - **Restoring:** press “How to restore...”. The last step is done with Apple Devices or iTunes and replaces what is on the phone.

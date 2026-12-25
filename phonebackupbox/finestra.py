@@ -7,13 +7,13 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QLocale, QObject, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
-                               QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QScrollArea,
+                               QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from . import DONATE_URL, DRIVER_URL, PRIVACY_URL, PROJECT_URL, RELEASES_URL, __version__, aggiorna, lingua, motore
-from .aspetto import STILE, Barra, Principale, Scelta, Scheda, Spia, Testata
+from .aspetto import STILE, Barra, Dono, Principale, Scelta, Scheda, Spia, Testata
 from .foto import CRITERI, Esito
 from .lingua import t
 
@@ -28,6 +28,7 @@ class Lavoro(QObject):
     annullato = Signal()
     avanza = Signal(object)
     stato = Signal(str)
+    nota = Signal(object)
 
     def __init__(self):
         super().__init__()
@@ -156,9 +157,13 @@ class Finestra(QMainWindow):
         testata = Testata("PhoneBackupBox", t("Il tuo iPhone al sicuro, sul disco che scegli tu"))
         alto = QHBoxLayout(testata)
         if compatta:
-            testata.setFixedHeight(64)
-        alto.setContentsMargins(0, 14, 20, 0)
+            testata.setFixedHeight(88)
+        alto.setContentsMargins(0, 8 if compatta else 10, 14, 0)
         alto.addStretch()
+        destra, riga = QVBoxLayout(), QHBoxLayout()
+        destra.setSpacing(4 if compatta else 6)
+        riga.setContentsMargins(0, 0, 4, 0)
+        riga.addStretch()
         self.b_lingua = QPushButton("English" if lingua.attuale == "it" else "Italiano")
         self.b_lingua.clicked.connect(
             lambda: self.cambia_lingua("en" if lingua.attuale == "it" else "it"))
@@ -166,7 +171,15 @@ class Finestra(QMainWindow):
         info.clicked.connect(self.informazioni)
         for b in (self.b_lingua, info):
             b.setObjectName("testata")
-            alto.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+            riga.addWidget(b)
+        destra.addLayout(riga)
+        self.b_dono = Dono(t("Offrimi un caffè o una recensione"))
+        if compatta:
+            self.b_dono.setFixedHeight(38)
+        self.b_dono.clicked.connect(self.dono)
+        destra.addWidget(self.b_dono, 0, Qt.AlignmentFlag.AlignRight)
+        destra.addStretch()
+        alto.addLayout(destra)
         esterno.addWidget(testata)
         # sugli schermi bassi scorrono solo le scelte: avanzamento e Avvia restano sempre in vista
         scorri = QScrollArea()
@@ -201,9 +214,14 @@ class Finestra(QMainWindow):
         self.b_driver = QPushButton(t("Scarica driver Apple"))
         self.b_driver.clicked.connect(lambda: self.apri(DRIVER_URL))
         self.b_driver.hide()
+        self.b_memoria = QPushButton(t("Info memoria"))
+        self.b_memoria.setToolTip(t("Quanto spazio risulta occupato sul telefono, quante foto ci sono e perché."))
+        self.b_memoria.clicked.connect(self.memoria)
+        self.b_memoria.hide()
         self.b_cerca = QPushButton(t("Cerca"))
         self.b_cerca.clicked.connect(lambda: self.cerca())
         s.addWidget(self.b_driver)
+        s.addWidget(self.b_memoria)
         s.addWidget(self.b_cerca)
         v.addWidget(scheda)
 
@@ -286,6 +304,21 @@ class Finestra(QMainWindow):
         v = QVBoxLayout(sotto)
         v.setContentsMargins(18, 2 if compatta else 4, 18, 6 if compatta else 10)
         v.setSpacing(1 if compatta else 3)
+        # avviso che compare dopo l'analisi delle foto
+        self.nota = QFrame()
+        self.nota.setObjectName("avviso")
+        riga = QHBoxLayout(self.nota)
+        riga.setContentsMargins(11, 6, 8, 6)
+        self.testo_nota = self._etichetta("", "testoavviso")
+        riga.addWidget(self.testo_nota, 1)
+        recupera = QPushButton(t("Come recuperarle"))
+        recupera.clicked.connect(self.recupero)
+        riga.addWidget(recupera)
+        self.nota.hide()
+        bordo = QHBoxLayout()
+        bordo.setContentsMargins(6, 0, 6, 3)
+        bordo.addWidget(self.nota)
+        v.addLayout(bordo)
         self.barra = Barra()
         self.barra.setRange(0, 1000)
         v.addWidget(self.barra)
@@ -301,11 +334,6 @@ class Finestra(QMainWindow):
 
         piede = QHBoxLayout()
         piede.setContentsMargins(6, 0, 6, 0)
-        caffe = QPushButton(t("☕ Offrimi un caffè"))
-        caffe.setObjectName("caffe")
-        caffe.setToolTip(t("Donazione volontaria con PayPal. Il programma resta gratuito e completo."))
-        caffe.clicked.connect(lambda: self.apri(DONATE_URL))
-        piede.addWidget(caffe)
         piede.addWidget(self.b_ripristina)
         piede.addStretch()
         self.b_aggiorna = QPushButton()
@@ -347,6 +375,85 @@ class Finestra(QMainWindow):
     # ---------- azioni ----------
     def apri(self, url):
         QDesktopServices.openUrl(QUrl(url))
+
+    def dono(self):
+        """Menu del pulsante col cuore: donazione oppure recensione."""
+        menu = QMenu(self)
+        menu.addAction(t("Offrimi un caffè con PayPal (donazione volontaria)"), lambda: self.apri(DONATE_URL))
+        famiglia = motore.famiglia_store()
+        if famiglia:
+            menu.addAction(t("Lascia una recensione sul Microsoft Store"),
+                           lambda: self.apri("ms-windows-store://review/?PFN=" + famiglia))
+        else:
+            menu.addAction(t("Lascia una stella su GitHub"), lambda: self.apri(PROJECT_URL))
+        menu.exec(self.b_dono.mapToGlobal(self.b_dono.rect().bottomLeft()))
+
+    def mostra_nota(self, dati):
+        """Finita l'analisi delle foto: dice quante ce ne sono davvero nel telefono."""
+        quante, byte = dati
+        self.testo_nota.setText(t(
+            "Nel telefono ci sono {} foto e video ({:.1f} GB): li copio tutti. Se nell'app Foto ne vedi di più, "
+            "le altre non sono nel telefono: stanno solo su iCloud e dal cavo non si possono copiare.", quante, byte / GB))
+        self.nota.show()
+
+    def recupero(self):
+        if self._mostra(QMessageBox.Icon.Information, t(
+                "Come salvare anche le foto che stanno solo su iCloud\n\n"
+                "Con «Foto di iCloud» l'iPhone tiene nel telefono solo una parte delle foto. Le altre le lascia su "
+                "iCloud e nel telefono ne mostra solo la miniatura. Dal cavo si copia quello che c'è davvero nel "
+                "telefono. Per avere tutto ci sono tre strade, tutte ufficiali di Apple:\n\n"
+                "1. Farle scaricare al telefono. Sull'iPhone: Impostazioni > il tuo nome > iCloud > Foto > «Scarica "
+                "e conserva originali». Serve tanto spazio libero quanto pesano le foto, e può volerci molto. "
+                "Quando ha finito, premi di nuovo Avvia qui.\n\n"
+                "2. Scaricarle sul computer con «iCloud per Windows», gratis sul Microsoft Store. Accedi, attiva "
+                "Foto, poi tasto destro sulla cartella «Foto di iCloud» > «Mantieni sempre su questo dispositivo». "
+                "Alla fine copia la cartella sul disco esterno.\n\n"
+                "3. Chiedere ad Apple una copia completa. Sul sito privacy.apple.com scegli «Richiedi una copia "
+                "dei tuoi dati» e poi «Foto di iCloud». In qualche giorno Apple prepara i file da scaricare.\n\n"
+                "PhoneBackupBox non entra nel tuo account iCloud e non ti chiede mai la password Apple."),
+                (t("Apri privacy.apple.com"), QMessageBox.ButtonRole.ActionRole),
+                (t("Chiudi"), QMessageBox.ButtonRole.RejectRole)) == 0:
+            self.apri("https://privacy.apple.com")
+
+    def memoria(self):
+        self.stato.setText(t("Analizzo la memoria del telefono..."))
+        self.lancia(lambda l: motore.memoria(l.stato.emit), self.memoria_letta, True, annullato=t("Interrotto."))
+
+    def memoria_letta(self, d):
+        self.stato.setText(t("iPhone collegato."))
+        g, aree = d["grezzi"], d["aree"]
+        righe = [t("Memoria di «{}»", d["nome"]), ""]
+        if {"TotalDiskCapacity", "TotalDataCapacity", "TotalDataAvailable"} <= set(g):
+            righe += [t("Capienza del telefono: {:.0f} GB", g["TotalDiskCapacity"] / GB),
+                      t("Occupati: {:.0f} GB · Disponibili: {:.0f} GB",
+                        (g["TotalDataCapacity"] - g["TotalDataAvailable"]) / GB, g["TotalDataAvailable"] / GB),
+                      t("Sono i numeri che l'iPhone comunica al computer."), ""]
+        quante, byte = (sum(a[i] for a in aree.values()) for i in (0, 1))
+        righe.append(t("Foto e video presenti nel telefono: {} file, {:.1f} GB", quante, byte / GB))
+        for area, nome in (("rullino", t("scattati o salvati su questo telefono")),
+                           ("icloud", t("originali scaricati da iCloud")), ("modificate", t("versioni modificate"))):
+            if area in aree:
+                righe.append("   · " + t("{}: {} file, {:.1f} GB", nome, aree[area][0], aree[area][1] / GB))
+        righe += ["", t(
+            "Perché nelle Impostazioni dell'iPhone lo spazio occupato può essere molto di più?\n"
+            "Di solito perché l'iPhone conta come «occupato» anche quello che può cancellare da solo quando gli "
+            "serve spazio: copie di foto che stanno già su iCloud, file temporanei delle app, musica e video "
+            "scaricati. Al computer comunica solo i dati che restano di sicuro nel telefono.\n\n"
+            "E le foto? Qui sopra sono contate quelle che ci sono davvero nel telefono. Se nell'app Foto ne vedi "
+            "di più, le altre stanno solo su iCloud: nel telefono c'è solo la miniatura.")]
+        tecnici = "\n".join([f"PhoneBackupBox {__version__} · {d['modello']} · iOS {d['ios']}",
+                             *(f"{k}: {v}" for k, v in sorted(g.items())),
+                             *(f"{k}: {v[0]} file, {v[1]} byte" for k, v in sorted(aree.items())),
+                             f"miniature: {d['miniature']}", "PhotoData: " + ", ".join(d["cartelle"])])
+        scelta = self._mostra(QMessageBox.Icon.Information, "\n".join(righe),
+                              (t("Come recuperare le foto di iCloud"), QMessageBox.ButtonRole.ActionRole),
+                              (t("Copia dettagli tecnici"), QMessageBox.ButtonRole.ActionRole),
+                              (t("Chiudi"), QMessageBox.ButtonRole.RejectRole))
+        if scelta == 0:
+            self.recupero()
+        elif scelta == 1:
+            QGuiApplication.clipboard().setText(tecnici)
+            self.stato.setText(t("Dettagli copiati: puoi incollarli dove vuoi."))
 
     def apri_cartella(self):
         if Path(self.cartella.text() or "?").is_dir():
@@ -452,7 +559,7 @@ class Finestra(QMainWindow):
 
     def occupa(self, si, interrompibile=False):
         for w in (self.b_cerca, self.b_scegli, self.b_lingua, self.b_tutto, self.b_foto, self.criterio, self.data_nome,
-                  self.modificate, self.b_password, self.b_ripristina, self.b_aggiorna):
+                  self.modificate, self.b_password, self.b_ripristina, self.b_aggiorna, self.b_memoria):
             w.setEnabled(not si)
         self.codifica.setEnabled(not si and not (self.info and self.info["codificato"]))
         self.b_avvia.setEnabled(not si or interrompibile)
@@ -470,6 +577,7 @@ class Finestra(QMainWindow):
         l.annullato.connect(lambda: self._chiuso(lambda: self._annullato(annullato)))
         l.avanza.connect(self.avanza)
         l.stato.connect(self.stato.setText)
+        l.nota.connect(self.mostra_nota)
         l.avvia(lambda: crea(l))
 
     def guarda(self):
@@ -498,6 +606,8 @@ class Finestra(QMainWindow):
         elif self.info:
             self.info = None
             self.b_password.hide()
+            self.b_memoria.hide()
+            self.nota.hide()
             self.codifica.setChecked(False)
             self.codifica.setText(t("Proteggi il backup con una password (lo cripta)"))
             self.nome.setText(t("Collega l'iPhone"))
@@ -571,6 +681,7 @@ class Finestra(QMainWindow):
         self.nome.setText(t("iPhone non collegato"))
         self.dettagli.setText(motore.spiega(e))
         self.b_driver.setVisible(motore.manca_driver(e))
+        self.b_memoria.hide()
         self.stato.setText(t("Pronto."))
         self.attesa_sblocco = motore.sbloccabile(e)
         self.spia.imposta(False)
@@ -591,6 +702,7 @@ class Finestra(QMainWindow):
         ultimo = self.ricordi.value("ultimo/" + info["udid"], "", str)
         testo += "\n" + (t("Ultima copia: {}", ultimo) if ultimo else t("Nessuna copia fatta finora con PhoneBackupBox"))
         self.b_password.setVisible(info["codificato"])
+        self.b_memoria.show()
         if info["codificato"]:
             self.codifica.setChecked(True)
             self.codifica.setText(t("Backup criptato con la password già impostata sull'iPhone"))
@@ -668,11 +780,13 @@ class Finestra(QMainWindow):
                     return None
                 password = d.nuova.text()
         self.barra.setValue(0)
+        self.nota.hide()
         self.inizio, self.fatti = time.monotonic(), 0
         if solo_foto:
             conto = Esito()  # resta lo stesso se la copia riparte dopo un'interruzione
             self.lancia(lambda l: motore.con_ripresa(
-                lambda av: motore.solo_foto(cartella, criterio, data_nome, modificate, av, l.stato.emit, conto),
+                lambda av: motore.solo_foto(cartella, criterio, data_nome, modificate, av, l.stato.emit, conto,
+                                            lambda quante, byte: l.nota.emit((quante, byte))),
                 cartella, lambda *a: l.avanza.emit(a), l.stato.emit), self.foto_finite, True)
         else:
             self.percento = "backup"
@@ -692,7 +806,7 @@ class Finestra(QMainWindow):
         if not e.copiati and not e.gia_presenti and not e.errori:
             self.stato.setText(t("Pronto."))
             return self.avviso(t("Sul telefono non ci sono foto o video da copiare: gli originali potrebbero essere "
-                                 "solo su iCloud."))
+                                 "solo su iCloud. Premi «Come recuperarle» per sapere come averli."))
         testo = t("Copiati {} file nuovi ({:.1f} GB). Già presenti: {}.", e.copiati, e.byte / GB, e.gia_presenti)
         if e.errori:
             testo += " " + t("Non letti: {}.", len(e.errori)) + "\n\n" + "\n".join(e.errori[:8])

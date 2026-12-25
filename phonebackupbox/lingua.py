@@ -93,10 +93,6 @@ EN = {
         "Start",
     "Interrompi":
         "Stop",
-    "☕ Offrimi un caffè":
-        "☕ Buy me a coffee",
-    "Donazione volontaria con PayPal. Il programma resta gratuito e completo.":
-        "Voluntary donation with PayPal. The program stays free and complete.",
     "Informazioni":
         "About",
     "versione {}":
@@ -149,8 +145,6 @@ EN = {
         "{} new files copied ({:.1f} GB). Already there: {}.",
     "Non letti: {}.":
         "Unreadable: {}.",
-    "Sul telefono non ci sono foto o video da copiare: gli originali potrebbero essere solo su iCloud.":
-        "There are no photos or videos to copy on the phone: the originals may be only in iCloud.",
     "Sì":
         "Yes",
     "No":
@@ -261,6 +255,60 @@ EN = {
         "Unexpected error. If it happens again, please report it:\n\n{}",
     "L'iPhone non risponde. Scollegalo, ricollegalo, sbloccalo e riprova.":
         "The iPhone is not responding. Unplug it, plug it in again, unlock it and try again.",
+    "Offrimi un caffè o una recensione":
+        "Buy me a coffee or leave a review",
+    "Offrimi un caffè con PayPal (donazione volontaria)":
+        "Buy me a coffee with PayPal (voluntary donation)",
+    "Lascia una recensione sul Microsoft Store":
+        "Leave a review on the Microsoft Store",
+    "Lascia una stella su GitHub":
+        "Leave a star on GitHub",
+    "Leggo l'elenco di foto e video: {}...":
+        "Reading the list of photos and videos: {}...",
+    "Info memoria":
+        "Storage info",
+    "Quanto spazio risulta occupato sul telefono, quante foto ci sono e perché.":
+        "How much space is used on the phone, how many photos are there, and why.",
+    "Come recuperarle":
+        "How to get them",
+    "Nel telefono ci sono {} foto e video ({:.1f} GB): li copio tutti. Se nell'app Foto ne vedi di più, le altre non sono nel telefono: stanno solo su iCloud e dal cavo non si possono copiare.":
+        "The phone holds {} photos and videos ({:.1f} GB): all of them are copied. If the Photos app shows more, the others are not on the phone: they are only in iCloud and cannot be copied over the cable.",
+    "Come salvare anche le foto che stanno solo su iCloud\n\nCon «Foto di iCloud» l'iPhone tiene nel telefono solo una parte delle foto. Le altre le lascia su iCloud e nel telefono ne mostra solo la miniatura. Dal cavo si copia quello che c'è davvero nel telefono. Per avere tutto ci sono tre strade, tutte ufficiali di Apple:\n\n1. Farle scaricare al telefono. Sull'iPhone: Impostazioni > il tuo nome > iCloud > Foto > «Scarica e conserva originali». Serve tanto spazio libero quanto pesano le foto, e può volerci molto. Quando ha finito, premi di nuovo Avvia qui.\n\n2. Scaricarle sul computer con «iCloud per Windows», gratis sul Microsoft Store. Accedi, attiva Foto, poi tasto destro sulla cartella «Foto di iCloud» > «Mantieni sempre su questo dispositivo». Alla fine copia la cartella sul disco esterno.\n\n3. Chiedere ad Apple una copia completa. Sul sito privacy.apple.com scegli «Richiedi una copia dei tuoi dati» e poi «Foto di iCloud». In qualche giorno Apple prepara i file da scaricare.\n\nPhoneBackupBox non entra nel tuo account iCloud e non ti chiede mai la password Apple.":
+        "How to also save the photos that are only in iCloud\n\nWith “iCloud Photos” the iPhone keeps only part of your photos on the phone. The others stay in iCloud and the phone shows just a thumbnail. Only what is really on the phone can be copied over the cable. To get everything there are three ways, all official from Apple:\n\n1. Let the phone download them. On the iPhone: Settings > your name > iCloud > Photos > “Download and Keep Originals”. You need as much free space as the photos take, and it can take a long time. When it has finished, press Start here again.\n\n2. Download them to the computer with “iCloud for Windows”, free on the Microsoft Store. Sign in, turn on Photos, then right-click the “iCloud Photos” folder > “Always keep on this device”. Finally copy the folder to the external drive.\n\n3. Ask Apple for a full copy. On privacy.apple.com choose “Request a copy of your data” and then “iCloud Photos”. Within a few days Apple prepares the files to download.\n\nPhoneBackupBox never signs in to your iCloud account and never asks for your Apple password.",
+    "Apri privacy.apple.com":
+        "Open privacy.apple.com",
+    "Analizzo la memoria del telefono...":
+        "Analysing the phone's storage...",
+    "Interrotto.":
+        "Stopped.",
+    "Memoria di «{}»":
+        "Storage of “{}”",
+    "Capienza del telefono: {:.0f} GB":
+        "Phone capacity: {:.0f} GB",
+    "Occupati: {:.0f} GB · Disponibili: {:.0f} GB":
+        "Used: {:.0f} GB · Available: {:.0f} GB",
+    "Sono i numeri che l'iPhone comunica al computer.":
+        "These are the figures the iPhone reports to the computer.",
+    "Foto e video presenti nel telefono: {} file, {:.1f} GB":
+        "Photos and videos on the phone: {} files, {:.1f} GB",
+    "scattati o salvati su questo telefono":
+        "taken or saved on this phone",
+    "originali scaricati da iCloud":
+        "originals downloaded from iCloud",
+    "versioni modificate":
+        "edited versions",
+    "{}: {} file, {:.1f} GB":
+        "{}: {} files, {:.1f} GB",
+    "Perché nelle Impostazioni dell'iPhone lo spazio occupato può essere molto di più?\nDi solito perché l'iPhone conta come «occupato» anche quello che può cancellare da solo quando gli serve spazio: copie di foto che stanno già su iCloud, file temporanei delle app, musica e video scaricati. Al computer comunica solo i dati che restano di sicuro nel telefono.\n\nE le foto? Qui sopra sono contate quelle che ci sono davvero nel telefono. Se nell'app Foto ne vedi di più, le altre stanno solo su iCloud: nel telefono c'è solo la miniatura.":
+        "Why can the iPhone's Settings show much more used space?\nUsually because the iPhone also counts as “used” what it can delete by itself when it needs room: copies of photos already in iCloud, temporary app files, downloaded music and videos. To the computer it reports only the data that is sure to stay on the phone.\n\nAnd the photos? The ones counted above are those really on the phone. If the Photos app shows more, the others are only in iCloud: the phone has just the thumbnail.",
+    "Come recuperare le foto di iCloud":
+        "How to get the iCloud photos",
+    "Copia dettagli tecnici":
+        "Copy technical details",
+    "Dettagli copiati: puoi incollarli dove vuoi.":
+        "Details copied: you can paste them anywhere.",
+    "Sul telefono non ci sono foto o video da copiare: gli originali potrebbero essere solo su iCloud. Premi «Come recuperarle» per sapere come averli.":
+        "There are no photos or videos to copy on the phone: the originals may be only in iCloud. Press “How to get them” to learn how.",
 }
 
 

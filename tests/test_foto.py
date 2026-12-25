@@ -173,6 +173,21 @@ def test_conto_dopo_una_ripresa(tmp_path):
     assert (conto.copiati, conto.gia_presenti) == (5, 0)
 
 
+def test_originali_scaricati_da_icloud(tmp_path):
+    """Gli originali che il telefono ha scaricato da iCloud hanno un codice per nome: prendono la data."""
+    codice = "0A1B2C3D-1111-2222-3333-444455556666"
+    file = {**FILE, f"/PhotoData/CPLAssets/group12/{codice}.JPG": jpeg("2019:03:04 05:06:07"),
+            f"/PhotoData/Mutations/PhotoData/CPLAssets/group12/{codice}/Adjustments/FullSizeRender.jpg": jpeg(
+                "2019:03:04 05:06:07")}
+    note = []
+    e = asyncio.run(foto.copia(Afc(file), "udid", tmp_path, "mese", False, True, lambda *a: None,
+                               nota=lambda *a: note.append(a)))
+    assert e.copiati == 7 and note == [(7, sum(len(v) for k, v in file.items() if not k.endswith(".AAE")))]
+    assert {"2019/2019-03/2019-03-04_05.06.07_0A1B2C3D.JPG", "2019/2019-03/2019-03-04_05.06.07_0A1B2C3D_edit.jpg"} <= set(
+        nomi(e))
+    assert "iCloud/2019-03-04_05.06.07_0A1B2C3D.JPG" in nomi(copia(Afc(file), tmp_path / "b", "telefono"))
+
+
 def test_spazio(tmp_path, monkeypatch):
     monkeypatch.setattr(foto.shutil, "disk_usage", lambda p: type("D", (), {"free": 10}))
     with pytest.raises(foto.SpazioInsufficiente):

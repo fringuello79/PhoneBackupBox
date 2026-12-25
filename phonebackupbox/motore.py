@@ -5,6 +5,7 @@ import ctypes
 import errno
 import os
 import plistlib
+import posixpath
 import shutil
 import sys
 import tempfile
@@ -114,13 +115,43 @@ def controlla(cartella):
     return cartella, sum(f.stat().st_size for f in cartella.rglob("*") if f.is_file())
 
 
-async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato, esito=None):
+async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato, esito=None, nota=None):
     telefono = await collega()
     try:
         stato(t("Leggo l'elenco di foto e video..."))
         async with AfcService(telefono) as afc:
             return await foto.copia(afc, telefono.udid, cartella, criterio, data_nel_nome, modificate,
-                                    avanzamento, esito)
+                                    avanzamento, esito, lambda n: stato(t("Leggo l'elenco di foto e video: {}...", n)),
+                                    nota)
+    finally:
+        await telefono.close()
+
+
+async def memoria(stato):
+    """Quanto c'è davvero nel telefono: i numeri che comunica al computer e le foto e i video presenti."""
+    telefono = await collega()
+    try:
+        dati = {"nome": await telefono.get_value(key="DeviceName"), "ios": await telefono.get_value(key="ProductVersion"),
+                "modello": await telefono.get_value(key="ProductType"), "grezzi": {}, "aree": {}, "cartelle": [],
+                "miniature": 0}
+        try:
+            grezzi = await telefono.get_value("com.apple.disk_usage")
+            dati["grezzi"] = {k: v for k, v in grezzi.items() if isinstance(v, int) and not isinstance(v, bool)}
+        except Exception:
+            pass  # i numeri del disco sono utili ma non indispensabili
+        stato(t("Leggo l'elenco di foto e video..."))
+        async with AfcService(telefono) as afc:
+            dati["cartelle"] = await foto._voci(afc, "/PhotoData")
+            presenti = await foto.elenca(afc, True, lambda n: stato(t("Leggo l'elenco di foto e video: {}...", n)))
+            for file, st, _nome, _album in presenti:
+                area = "modificate" if "/Mutations/" in file else "icloud" if "/CPLAssets/" in file else "rullino"
+                quanti, byte = dati["aree"].get(area, (0, 0))
+                dati["aree"][area] = (quanti + 1, byte + st["st_size"])
+            # una miniatura per ogni foto della libreria, anche di quelle rimaste solo su iCloud
+            for base in ("/PhotoData/Thumbnails/V2/DCIM", "/PhotoData/Thumbnails/V2/PhotoData/CPLAssets"):
+                for gruppo in await foto._voci(afc, base):
+                    dati["miniature"] += len(await foto._voci(afc, posixpath.join(base, gruppo)))
+        return dati
     finally:
         await telefono.close()
 
@@ -254,6 +285,17 @@ def dallo_store():
         return False
     lunghezza = ctypes.c_uint32(0)
     return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(lunghezza), None) != 15700
+
+
+def famiglia_store():
+    """Nome del pacchetto del Microsoft Store, se il programma viene da lì; altrimenti None."""
+    if sys.platform != "win32":
+        return None
+    nucleo, lunga = ctypes.windll.kernel32, ctypes.c_uint32(0)
+    if nucleo.GetCurrentPackageFamilyName(ctypes.byref(lunga), None) != 122:  # 122: serve più spazio, quindi c'è
+        return None
+    nome = ctypes.create_unicode_buffer(lunga.value)
+    return nome.value if nucleo.GetCurrentPackageFamilyName(ctypes.byref(lunga), nome) == 0 else None
 
 
 def manca_driver(e):

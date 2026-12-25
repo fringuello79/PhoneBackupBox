@@ -23,6 +23,7 @@ CRITERI = {
 }
 CARTELLA = "PhoneBackupBox Media"  # nomi uguali in ogni lingua, così la copia riprende sempre
 INDICE = ".phonebackupbox.json"
+RULLINO, ICLOUD = "/DCIM", "/PhotoData/CPLAssets"  # scattate qui; originali scaricati da iCloud
 BLOCCO = 4 << 20
 
 
@@ -102,30 +103,34 @@ async def _voci(afc, cartella):
         return []
 
 
-async def elenca(afc, modificate=False):
-    """(percorso sul telefono, dati, nome da dare, album) di ogni foto e video del rullino."""
+async def elenca(afc, modificate=False, conta=None):
+    """(percorso sul telefono, dati, nome da dare, album) di ogni foto e video presente nel telefono: il rullino e
+    gli originali che il telefono ha scaricato da iCloud. `conta(n)` viene chiamata ogni tanto, per mostrare che lavora."""
     trovati = []
 
     async def aggiungi(file, nome, album):
         try:
             trovati.append((file, await afc.stat(file), nome, album))
         except AfcException:
-            pass  # sparito nel frattempo
+            return  # sparito nel frattempo
+        if conta and len(trovati) % 200 == 0:
+            conta(len(trovati))
 
-    for cartella in await _voci(afc, "/DCIM"):
-        percorso = posixpath.join("/DCIM", cartella)
-        for nome in await _voci(afc, percorso):
-            if posixpath.splitext(nome)[1].lower() in FOTO | VIDEO:
-                await aggiungi(posixpath.join(percorso, nome), nome, cartella)
-        if modificate:
-            # le modifiche fatte nell'app Foto stanno a parte: .../IMG_0001/Adjustments/FullSizeRender.heic
-            base = posixpath.join("/PhotoData/Mutations/DCIM", cartella)
-            for foto in await _voci(afc, base):
-                dentro = posixpath.join(base, foto, "Adjustments")
-                for nome in await _voci(afc, dentro):
-                    radice, est = posixpath.splitext(nome)
-                    if radice == "FullSizeRender" and est.lower() in FOTO | VIDEO:
-                        await aggiungi(posixpath.join(dentro, nome), f"{foto}_edit{est}", cartella)
+    for radice, album_fisso in ((RULLINO, None), (ICLOUD, "iCloud")):
+        for cartella in await _voci(afc, radice):
+            percorso = posixpath.join(radice, cartella)
+            for nome in await _voci(afc, percorso):
+                if posixpath.splitext(nome)[1].lower() in FOTO | VIDEO:
+                    await aggiungi(posixpath.join(percorso, nome), nome, album_fisso or cartella)
+            if modificate:
+                # le modifiche fatte nell'app Foto stanno a parte: .../IMG_0001/Adjustments/FullSizeRender.heic
+                base = posixpath.join("/PhotoData/Mutations", percorso.lstrip("/"))
+                for foto in await _voci(afc, base):
+                    dentro = posixpath.join(base, foto, "Adjustments")
+                    for nome in await _voci(afc, dentro):
+                        radice_nome, est = posixpath.splitext(nome)
+                        if radice_nome == "FullSizeRender" and est.lower() in FOTO | VIDEO:
+                            await aggiungi(posixpath.join(dentro, nome), f"{foto}_edit{est}", album_fisso or cartella)
     return trovati
 
 
@@ -147,9 +152,11 @@ async def _scarica(afc, origine, dimensione, destinazione, letto):
         raise Incompleto("copia incompleta")
 
 
-async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzamento, esito=None):
+async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzamento, esito=None, conta=None,
+                nota=None):
     """Copia i file nuovi. `avanzamento(byte_fatti, byte_totali, n, totale)`.
-    `esito`: quello di un tentativo interrotto, per continuare il conto dopo una ripresa."""
+    `esito`: quello di un tentativo interrotto, per continuare il conto dopo una ripresa.
+    `nota(file, byte)`: chiamata finita l'analisi, con quanto c'è in tutto nel telefono."""
     radice = Path(base) / CARTELLA
     radice.mkdir(parents=True, exist_ok=True)
     file_indice = radice / INDICE
@@ -159,7 +166,10 @@ async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzament
     esito.cartella, esito.errori, prima = radice, [], esito.copiati
 
     da_fare, gia = [], 0
-    for origine, st, nome, album in await elenca(afc, modificate):
+    presenti = await elenca(afc, modificate, conta)
+    if nota:
+        nota(len(presenti), sum(st["st_size"] for _, st, _, _ in presenti))
+    for origine, st, nome, album in presenti:
         impronta = [st["st_size"], int(st["st_mtime"].timestamp())]
         noto = noti.get(origine)
         if noto and noto[:2] == impronta:
@@ -196,7 +206,10 @@ async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzament
             estensione = posixpath.splitext(nome)[1].lower()
             del_file = [x for x in (st["st_mtime"], st["st_birthtime"]) if x.year >= 1990]
             d = data_scatto(parziale, estensione, min(del_file, default=st["st_mtime"]))
-            if data_nel_nome:
+            if "/CPLAssets/" in origine:  # su iCloud i nomi sono codici: al loro posto la data, più l'inizio del codice
+                codice, fine = posixpath.splitext(nome)
+                nome = f"{d:%Y-%m-%d_%H.%M.%S}_{codice[:8]}{codice[36:]}{fine}"
+            elif data_nel_nome:
                 nome = f"{d:%Y-%m-%d_%H.%M.%S}_{nome}"
             cartella = radice / sottocartella(criterio, d, estensione, album)
             cartella.mkdir(parents=True, exist_ok=True)

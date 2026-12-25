@@ -19,6 +19,8 @@ QToolTip { background: #12222a; color: white; border: none; padding: 5px; }
 #sotto, #nota, #stato { color: #42555d; }
 #nota { font-size: 13px; }
 #stato { font-weight: 600; color: #21363e; }
+#avviso { background: #fff6d6; border: 1px solid #e3c463; border-radius: 9px; }
+#testoavviso { color: #3a2e05; font-size: 13px; }
 #sezione { font-size: 15px; font-weight: 700; color: #0b5f57; }
 #nome { font-size: 17px; font-weight: 700; }
 QPushButton { border: 1px solid #b9cac6; border-bottom-color: #9db3ae; border-radius: 9px; padding: 7px 14px;
@@ -36,9 +38,9 @@ QPushButton#testata:focus { border: 2px solid white; padding: 4px 11px; }
 QPushButton#testata:disabled { color: rgba(255,255,255,130); }
 QPushButton#aggiorna { color: white; border: 1px solid #0a5a52;
   background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2bb3a4, stop:0.48 #14897d, stop:0.52 #0f7a6f, stop:1 #0b665d); }
-QPushButton#caffe { color: #3d2a00; border: 1px solid #d29b2a; border-bottom-color: #b07c14;
-  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ffeab0, stop:0.48 #ffd56a, stop:0.52 #fdc84a, stop:1 #f3b62e); }
-QPushButton#caffe:hover { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fff2cc, stop:1 #ffcb4d); }
+QMenu { background: white; border: 1px solid #b3c5c1; padding: 5px; }
+QMenu::item { padding: 9px 20px; border-radius: 6px; }
+QMenu::item:selected { background: #d5ece8; color: #12222a; }
 QLineEdit, QComboBox { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f1f5f4, stop:0.16 #ffffff, stop:1 #ffffff);
   border: 1px solid #b3c5c1; border-radius: 9px; padding: 7px 10px; selection-background-color: #0f857a; }
 QLineEdit:focus, QComboBox:focus { border: 2px solid #0f857a; padding: 6px 9px; }
@@ -130,7 +132,7 @@ class Testata(QWidget):
         super().__init__()
         self.titolo, self.sotto = titolo, sotto
         self.logo = QPixmap(str(QUI / "logo.png"))
-        self.setFixedHeight(92)
+        self.setFixedHeight(100)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -158,10 +160,13 @@ class Testata(QWidget):
         for colore, giu in ((QColor(0, 45, 42, 110), 1), (QColor("white"), 0)):
             p.setPen(colore)
             p.setFont(f)
-            p.drawText(QPointF(lato + 22, a * 0.48 + giu), self.titolo)
+            p.drawText(QPointF(lato + 22, a * 0.42 + giu), self.titolo)
+        # la frase va a capo se a destra ci sono i pulsanti
+        limite = min((w.x() for w in self.findChildren(QAbstractButton) if w.isVisible()), default=l) - 14
         p.setPen(QColor("#e2fbf6"))
         p.setFont(_carattere(self, 14))
-        p.drawText(QPointF(lato + 23, a * 0.48 + 22), self.sotto)
+        p.drawText(QRectF(lato + 23, a * 0.42 + 6, limite - lato - 23, a * 0.58 - 6),
+                   Qt.AlignmentFlag.AlignTop.value | Qt.TextFlag.TextWordWrap.value, self.sotto)
 
 
 class Scheda(QFrame):
@@ -314,6 +319,45 @@ class Principale(_Animato):
                 p.drawPath(f)
             p.setPen(q)
             p.drawText(QRectF(x + 26, r.top() + giu, largo + 4, r.height()), Qt.AlignmentFlag.AlignVCenter, self.text())
+
+
+class Dono(_Animato):
+    """Pulsante giallo con il cuore, per il caffè o la recensione."""
+
+    def __init__(self, testo):
+        super().__init__(testo)
+        self.setFixedHeight(42)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def sizeHint(self):
+        largo = QFontMetricsF(_carattere(self, 15, QFont.Weight.Bold)).horizontalAdvance(self.text())
+        return QSize(round(largo) + 72, self.height())
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(4, 2, -4, -6)
+        if self.isDown():
+            r.translate(0, 1)
+        else:
+            _ombra(p, r, 11, 5, 44, 2)
+        _lucido(p, r, 11, ((0, "#fff2c4"), (0.5, "#ffd25e"), (1, "#f0ad24")), "#a9740c", 150 + int(70 * self.luce))
+        self._fuoco(p, r, 11)
+        s = 21 * (1 + 0.14 * self.luce)  # il cuore si ingrandisce un po' quando ci passi sopra
+        x, y = r.left() + 15 + (21 - s) / 2, r.center().y() - s / 2 + 0.5
+        cuore = QPainterPath(QPointF(x + s / 2, y + s * 0.95))
+        cuore.cubicTo(x - s * 0.18, y + s * 0.5, x + s * 0.1, y - s * 0.08, x + s / 2, y + s * 0.27)
+        cuore.cubicTo(x + s * 0.9, y - s * 0.08, x + s * 1.18, y + s * 0.5, x + s / 2, y + s * 0.95)
+        p.fillPath(cuore, _sfuma(y, y + s, (0, "#ff8795"), (0.5, "#e8324f"), (1, "#b00f2c")))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor("#8f0c25"), 1))
+        p.drawPath(cuore)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 160))
+        p.drawEllipse(QRectF(x + s * 0.2, y + s * 0.2, s * 0.22, s * 0.16))
+        p.setPen(QColor("#3a2600"))
+        p.setFont(_carattere(self, 15, QFont.Weight.Bold))
+        p.drawText(QRectF(r.left() + 45, r.top(), r.width() - 50, r.height()), Qt.AlignmentFlag.AlignVCenter, self.text())
 
 
 class Scelta(_Animato):

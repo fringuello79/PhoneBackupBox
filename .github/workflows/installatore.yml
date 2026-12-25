@@ -85,7 +85,7 @@ jobs:
         run: |
           Copy-Item PhoneBackupBox-*-Store.msix prova.msix
           $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=8996ADD5-BD72-4563-B3A0-3BBBF2AF8C40' -CertStoreLocation Cert:\CurrentUser\My
-          Export-Certificate $c -FilePath prova.cer | Out-Null
+          Export-Certificate -Cert $c -FilePath prova.cer | Out-Null
           Import-Certificate prova.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           & "$env:SDK\signtool.exe" sign /fd SHA256 /sha1 $c.Thumbprint prova.msix
           if ($LASTEXITCODE -ne 0) { throw "firma di prova non riuscita" }

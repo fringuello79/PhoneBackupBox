@@ -84,3 +84,17 @@ body{font-size:16px}
 .barra nav a:not(.lingua){display:none}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn.primo:hover{transform:none}}
+.cima.bassa{padding-bottom:clamp(1.8rem,4vw,3rem)}
+h1.minore{font-size:clamp(1.7rem,4vw,2.6rem);padding-top:clamp(.8rem,3vw,2rem)}
+.articolo{padding-top:clamp(1.5rem,4vw,2.5rem)}
+.articolo h2{margin-top:2.2rem;font-size:clamp(1.3rem,2.6vw,1.7rem)}
+.articolo .apri{font-size:1.15rem}
+.articolo li{margin-bottom:.55rem}
+.articolo code{background:#e2f0ed;border-radius:6px;padding:.1rem .35rem;font-size:.9em;overflow-wrap:anywhere}
+.invito{margin-top:2.5rem;border-radius:var(--raggio);padding:1.6rem;color:#fff;background:linear-gradient(135deg,var(--verde),var(--scuro))}
+.invito h2{margin:0 0 1rem}
+.guide{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.guide a{display:block;height:100%;background:var(--bianco);border:1px solid var(--bordo);border-radius:var(--raggio);padding:1.2rem 1.4rem;text-decoration:none;font-weight:600;color:var(--inchiostro)}
+.guide a:hover{border-color:var(--verde)}
+.guide span{display:block;font-weight:400;color:var(--grigio);font-size:.95rem;margin-top:.35rem}
+@media (max-width:600px){.guide{grid-template-columns:1fr}}

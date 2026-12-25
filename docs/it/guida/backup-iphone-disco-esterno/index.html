@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Come fare il backup dell'iPhone su un disco esterno con Windows – PhoneBackupBox</title>
+<meta name="description" content="Su Windows le app di Apple salvano sempre il backup dell'iPhone sul disco C:. Ecco i due modi per metterlo invece su un disco esterno, passo per passo.">
+<link rel="canonical" href="https://fringuello79.github.io/PhoneBackupBox/it/guida/backup-iphone-disco-esterno/">
+<link rel="alternate" hreflang="en" href="https://fringuello79.github.io/PhoneBackupBox/guide/iphone-backup-external-drive/">
+<link rel="alternate" hreflang="it" href="https://fringuello79.github.io/PhoneBackupBox/it/guida/backup-iphone-disco-esterno/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="PhoneBackupBox">
+<meta property="og:title" content="Come fare il backup dell'iPhone su un disco esterno con Windows">
+<meta property="og:description" content="Su Windows le app di Apple salvano sempre il backup dell'iPhone sul disco C:. Ecco i due modi per metterlo invece su un disco esterno, passo per passo.">
+<meta property="og:url" content="https://fringuello79.github.io/PhoneBackupBox/it/guida/backup-iphone-disco-esterno/">
+<meta property="og:image" content="https://fringuello79.github.io/PhoneBackupBox/img/anteprima-it.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f7f75">
+<link rel="icon" type="image/png" sizes="32x32" href="../../../img/icona-32.png">
+<link rel="stylesheet" href="../../../stile.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Come fare il backup dell'iPhone su un disco esterno con Windows", "description": "Su Windows le app di Apple salvano sempre il backup dell'iPhone sul disco C:. Ecco i due modi per metterlo invece su un disco esterno, passo per passo.", "inLanguage": "it", "url": "https://fringuello79.github.io/PhoneBackupBox/it/guida/backup-iphone-disco-esterno/", "image": "https://fringuello79.github.io/PhoneBackupBox/img/anteprima-it.png", "author": {"@type": "Person", "name": "fringuello79", "url": "https://github.com/fringuello79"}}</script>
+</head>
+<body>
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+<header class="cima bassa">
+  <div class="largo barra">
+    <a class="marchio" href="https://fringuello79.github.io/PhoneBackupBox/it/"><img src="../../../img/logo.png" width="40" height="40" alt="">PhoneBackupBox</a>
+    <nav><a href="https://fringuello79.github.io/PhoneBackupBox/it/">Pagina di PhoneBackupBox</a><a class="lingua" href="https://fringuello79.github.io/PhoneBackupBox/guide/iphone-backup-external-drive/" hreflang="en" lang="en">English</a></nav>
+  </div>
+  <div class="largo stretto"><h1 class="minore">Come fare il backup dell'iPhone su un disco esterno con Windows</h1></div>
+</header>
+<main id="contenuto">
+  <article class="largo stretto articolo">
+<p class="apri">Su Windows, Dispositivi Apple e iTunes salvano sempre il backup dell'iPhone dentro la tua cartella utente sul disco C:, e non c'è un'impostazione per cambiarla. Con un telefono da 128 o 256 GB il disco si riempie in fretta. Questi sono i due modi per salvarlo invece su un disco esterno.</p>
+<h2>Modo 1: PhoneBackupBox (scegli la cartella e premi Avvia)</h2>
+<ol>
+<li>Installa dal Microsoft Store l'app gratuita <a href="https://apps.microsoft.com/detail/9NP83LWLPZ9K">Dispositivi Apple</a> e aprila una volta con l'iPhone collegato: contiene il driver che serve a Windows.</li>
+<li>Installa <a href="https://fringuello79.github.io/PhoneBackupBox/it/">PhoneBackupBox</a> (gratuito e a codice aperto).</li>
+<li>Collega l'iPhone con il cavo, sbloccalo e tocca <em>Autorizza</em>.</li>
+<li>Scegli <em>Backup completo</em>, premi <em>Scegli</em> e indica una cartella sul disco esterno, poi premi <em>Avvia</em>.</li>
+</ol>
+<p>Il backup è nello stesso formato usato da Apple, quindi in seguito lo puoi ripristinare con Dispositivi Apple o iTunes: il pulsante <em>Come si ripristina</em> lo prepara per te. Dopo il primo backup viene copiato solo ciò che è cambiato.</p>
+<h2>Modo 2: spostare la cartella dei backup di Apple con un collegamento</h2>
+<p>È il metodo manuale classico. Funziona, ma richiede la riga di comando e smette di funzionare se il disco non è collegato.</p>
+<ol>
+<li>Chiudi Dispositivi Apple o iTunes.</li>
+<li>Trova la cartella dei backup: <code>%USERPROFILE%\Apple\MobileSync\Backup</code> (Dispositivi Apple e iTunes del Microsoft Store) oppure <code>%APPDATA%\Apple Computer\MobileSync\Backup</code> (iTunes scaricato dal sito di Apple).</li>
+<li>Sposta quella cartella <code>Backup</code> sul disco esterno, per esempio in <code>E:\BackupiPhone</code>.</li>
+<li>Apri il Prompt dei comandi e crea un collegamento al vecchio posto, per esempio:<br><code>mklink /J "%USERPROFILE%\Apple\MobileSync\Backup" "E:\BackupiPhone"</code></li>
+<li>Apri Dispositivi Apple e fai il backup come sempre: i file ora finiscono sul disco esterno.</li>
+</ol>
+<h2>Cose da controllare prima</h2>
+<ul>
+<li><strong>Formato del disco:</strong> usa NTFS o exFAT. Il FAT32 non accetta file oltre 4 GB.</li>
+<li><strong>Spazio libero:</strong> calcola almeno quanto lo spazio occupato sul telefono, meglio un po' di più. Quanto ne serve lo decide il telefono, e se non c'è non parte.</li>
+<li><strong>Tempo:</strong> il primo backup di un telefono pieno dura ore. Un cavo e una porta USB 3 aiutano. Non staccare il cavo finché non ha finito.</li>
+<li><strong>Foto su iCloud:</strong> le foto conservate solo su iCloud non sono nel telefono, quindi non entrano in nessun backup fatto con il cavo.</li>
+</ul>
+    <aside class="invito"><h2>Provalo: è gratuito</h2><div class="azioni"><a class="btn primo" href="https://github.com/fringuello79/PhoneBackupBox/releases/latest/download/PhoneBackupBox-Setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></svg><span>Scarica per Windows<small>Installatore gratuito da GitHub</small></span></a><span class="btn presto">Microsoft Store: in arrivo</span></div></aside>
+  </article>
+</main>
+<footer class="largo piede">
+  <nav><a href="https://fringuello79.github.io/PhoneBackupBox/it/">Pagina di PhoneBackupBox</a><a href="https://github.com/fringuello79/PhoneBackupBox">Codice sorgente</a><a href="https://github.com/fringuello79/PhoneBackupBox/blob/main/docs/PRIVACY.md">Privacy</a></nav>
+  <p>Progetto indipendente di fringuello79, non affiliato ad Apple Inc. né approvato da essa. iPhone, iPad, iCloud e iTunes sono marchi di Apple Inc. Windows e Microsoft Store sono marchi del gruppo Microsoft.</p>
+</footer>
+</body>
+</html>

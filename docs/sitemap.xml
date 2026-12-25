@@ -6,4 +6,16 @@
   <url><loc>https://fringuello79.github.io/PhoneBackupBox/it/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://fringuello79.github.io/PhoneBackupBox/"/>
     <xhtml:link rel="alternate" hreflang="it" href="https://fringuello79.github.io/PhoneBackupBox/it/"/></url>
+  <url><loc>https://fringuello79.github.io/PhoneBackupBox/guide/iphone-backup-external-drive/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://fringuello79.github.io/PhoneBackupBox/guide/iphone-backup-external-drive/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://fringuello79.github.io/PhoneBackupBox/it/guida/backup-iphone-disco-esterno/"/></url>
+  <url><loc>https://fringuello79.github.io/PhoneBackupBox/it/guida/backup-iphone-disco-esterno/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://fringuello79.github.io/PhoneBackupBox/guide/iphone-backup-external-drive/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://fringuello79.github.io/PhoneBackupBox/it/guida/backup-iphone-disco-esterno/"/></url>
+  <url><loc>https://fringuello79.github.io/PhoneBackupBox/guide/iphone-photos-to-pc-by-date/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://fringuello79.github.io/PhoneBackupBox/guide/iphone-photos-to-pc-by-date/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://fringuello79.github.io/PhoneBackupBox/it/guida/foto-iphone-sul-pc-per-data/"/></url>
+  <url><loc>https://fringuello79.github.io/PhoneBackupBox/it/guida/foto-iphone-sul-pc-per-data/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://fringuello79.github.io/PhoneBackupBox/guide/iphone-photos-to-pc-by-date/"/>
+    <xhtml:link rel="alternate" hreflang="it" href="https://fringuello79.github.io/PhoneBackupBox/it/guida/foto-iphone-sul-pc-per-data/"/></url>
 </urlset>

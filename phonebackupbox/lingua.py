@@ -71,7 +71,7 @@ EN = {
         "Find",
     "Cosa salvare":
         "What to save",
-    "Backup completo\nDati, messaggi, app e foto, ripristinabile":
+    "Backup completo\nDati, messaggi, app e foto":
         "Full backup\nData, messages, apps and photos",
     "Solo foto e video\nCopiati in cartelle ordinate":
         "Photos and videos only\nCopied into sorted folders",

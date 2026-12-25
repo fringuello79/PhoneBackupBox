@@ -8,7 +8,7 @@ from PyInstaller.utils.hooks import copy_metadata
 base = Path(SPECPATH).parent
 a = Analysis(
     [str(base / "build" / "avvio.py")], pathex=[str(base)],
-    datas=[(str(base / "phonebackupbox" / f), "phonebackupbox") for f in ("icona.png", "freccia.png")]
+    datas=[(str(base / "phonebackupbox" / f), "phonebackupbox") for f in ("icona.png", "logo.png", "freccia.png", "spunta.png")]
     + copy_metadata("pyimg4"),
     excludes=["IPython", "jedi", "av", "PIL", "numpy", "tkinter", "pytun_pmd3", "pmd_pytcp", "pmd_net_addr", "qh3",
               "uvicorn", "fastapi", "starlette", "pydantic", "asgiwebdav", "wsproto", "pytest"])

@@ -8,46 +8,18 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QLocale, QObject, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
-                               QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
+                               QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from . import DONATE_URL, DRIVER_URL, PRIVACY_URL, PROJECT_URL, RELEASES_URL, __version__, aggiorna, lingua, motore
+from .aspetto import STILE, Barra, Principale, Scelta, Scheda, Spia, Testata
 from .foto import CRITERI
 from .lingua import t
 
 ICONA = str(Path(__file__).with_name("icona.png"))
-FRECCIA = Path(__file__).with_name("freccia.png").as_posix()
 GB = motore.GB
-STILE = """
-* { font-family: 'Segoe UI', 'Noto Sans', sans-serif; font-size: 14px; color: #1d2b33; }
-QMainWindow, QDialog, QMessageBox, #fondo { background: #f1f5f4; }
-#titolo { font-size: 25px; font-weight: 700; }
-#sotto, #nota { color: #55676f; }
-#nota { font-size: 13px; }
-#sezione { font-size: 13px; font-weight: 600; color: #0c6b62; }
-#scheda { background: white; border: 1px solid #d8e2e0; border-radius: 12px; }
-#nome { font-size: 16px; font-weight: 600; }
-QPushButton { background: white; border: 1px solid #c3d1ce; border-radius: 8px; padding: 8px 14px; }
-QPushButton:hover { border-color: #0f857a; }
-QPushButton:focus { border: 2px solid #0f857a; }
-QPushButton:disabled { color: #93a2a7; background: #eaefee; }
-QPushButton#scelta { text-align: left; padding: 14px 16px; border-radius: 12px; border: 2px solid #d8e2e0; }
-QPushButton#scelta:checked { border-color: #0f857a; background: #e4f4f1; font-weight: 600; }
-QPushButton#avvia { background: #0f766c; color: white; border: none; border-radius: 10px; padding: 13px;
-                    font-size: 16px; font-weight: 600; }
-QPushButton#avvia:hover { background: #0b5f57; }
-QPushButton#avvia:disabled { background: #a9c4c0; }
-QPushButton#aggiorna { background: #e4f4f1; border: 1px solid #0f857a; font-weight: 600; }
-QPushButton#caffe { background: #ffd66b; border: 1px solid #e2b53f; font-weight: 600; }
-QLineEdit, QComboBox { background: white; border: 1px solid #c3d1ce; border-radius: 8px; padding: 7px 10px; }
-QComboBox { min-height: 22px; }
-QComboBox::drop-down { border: none; width: 26px; }
-QComboBox QAbstractItemView { background: white; selection-background-color: #d5ece8; selection-color: #1d2b33; }
-QProgressBar { background: #dbe5e3; border: none; border-radius: 5px; max-height: 10px; }
-QProgressBar::chunk { background: #0f857a; border-radius: 5px; }
-"""
 
 
 class Lavoro(QObject):
@@ -148,7 +120,7 @@ class Finestra(QMainWindow):
         super().__init__()
         self.setWindowTitle("PhoneBackupBox")
         self.setWindowIcon(QIcon(ICONA))
-        self.setStyleSheet(STILE + f"QComboBox::down-arrow {{ image: url('{FRECCIA}'); width: 12px; height: 8px; }}")
+        self.setStyleSheet(STILE)
         self.ricordi = QSettings("fringuello79", "PhoneBackupBox")
         lingua.attuale = self.ricordi.value("lingua", "", str) or (
             "it" if QLocale.system().language() == QLocale.Language.Italian else "en")
@@ -180,38 +152,42 @@ class Finestra(QMainWindow):
         esterno = QVBoxLayout(fondo)
         esterno.setContentsMargins(0, 0, 0, 0)
         esterno.setSpacing(0)
+        testata = Testata("PhoneBackupBox", t("Il tuo iPhone al sicuro, sul disco che scegli tu"))
+        alto = QHBoxLayout(testata)
+        alto.setContentsMargins(0, 14, 20, 0)
+        alto.addStretch()
+        self.b_lingua = QPushButton("English" if lingua.attuale == "it" else "Italiano")
+        self.b_lingua.clicked.connect(
+            lambda: self.cambia_lingua("en" if lingua.attuale == "it" else "it"))
+        info = QPushButton(t("Informazioni"))
+        info.clicked.connect(self.informazioni)
+        for b in (self.b_lingua, info):
+            b.setObjectName("testata")
+            alto.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+        esterno.addWidget(testata)
         # sugli schermi bassi scorrono solo le scelte: avanzamento e Avvia restano sempre in vista
         scorri = QScrollArea()
         scorri.setWidgetResizable(True)
         scorri.setFrameShape(QFrame.Shape.NoFrame)
         scorri.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scorri.viewport().setAutoFillBackground(False)
         sopra, sotto = QWidget(), QWidget()
-        sopra.setObjectName("fondo")
+        sopra.setObjectName("vuoto")
         scorri.setWidget(sopra)
         esterno.addWidget(scorri, 1)
         esterno.addWidget(sotto)
         v = QVBoxLayout(sopra)
-        v.setContentsMargins(26, 14, 26, 6)
-        v.setSpacing(8)
+        v.setContentsMargins(16, 6, 16, 0)
+        v.setSpacing(2)
 
-        testata = QHBoxLayout()
-        logo = QLabel()
-        logo.setPixmap(QPixmap(ICONA).scaled(56, 56, Qt.AspectRatioMode.KeepAspectRatio,
-                                             Qt.TransformationMode.SmoothTransformation))
-        testata.addWidget(logo)
-        nomi = QVBoxLayout()
-        nomi.setSpacing(0)
-        nomi.addWidget(self._etichetta("PhoneBackupBox", "titolo"))
-        nomi.addWidget(self._etichetta(t("Il tuo iPhone al sicuro, sul disco che scegli tu"), "sotto"))
-        testata.addSpacing(8)
-        testata.addLayout(nomi, 1)
-        v.addLayout(testata)
-
-        scheda = QFrame()
-        scheda.setObjectName("scheda")
+        scheda = Scheda()
         s = QHBoxLayout(scheda)
-        s.setContentsMargins(16, 12, 16, 12)
+        s.setContentsMargins(12, 7, 14, 7)
+        s.setSpacing(12)
+        self.spia = Spia()
+        s.addWidget(self.spia)
         testi = QVBoxLayout()
+        testi.setSpacing(1)
         self.nome = self._etichetta(t("Collega l'iPhone"), "nome")
         self.dettagli = self._etichetta(t("Usa il cavo e sblocca il telefono: lo riconosco da solo."), "sotto")
         self.dettagli.setMinimumHeight(40)
@@ -228,14 +204,17 @@ class Finestra(QMainWindow):
         s.addWidget(self.b_cerca)
         v.addWidget(scheda)
 
+        scheda = Scheda()
+        fuori, v = v, QVBoxLayout(scheda)
+        v.setContentsMargins(14, 8, 14, 8)
+        v.setSpacing(5)
+        fuori.addWidget(scheda)
         v.addWidget(self._etichetta("1. " + t("Cosa salvare"), "sezione"))
         scelte = QHBoxLayout()
-        self.b_tutto = QPushButton(t("Backup completo\nDati, messaggi, app e foto, ripristinabile"))
-        self.b_foto = QPushButton(t("Solo foto e video\nCopiati in cartelle ordinate"))
+        scelte.setSpacing(4)
+        self.b_tutto = Scelta(t("Backup completo\nDati, messaggi, app e foto"), "tutto")
+        self.b_foto = Scelta(t("Solo foto e video\nCopiati in cartelle ordinate"), "foto")
         for i, b in enumerate((self.b_tutto, self.b_foto)):
-            b.setObjectName("scelta")
-            b.setCheckable(True)
-            b.setAutoExclusive(True)
             b.toggled.connect(lambda si, i=i: si and self.pagine.setCurrentIndex(i))
             scelte.addWidget(b, 1)
         v.addLayout(scelte)
@@ -277,9 +256,15 @@ class Finestra(QMainWindow):
             "nota"))
         self.pagine.addWidget(p1)
         self.pagine.addWidget(p2)
-        self.pagine.setMinimumHeight(130)
+        self.pagine.setMinimumHeight(122)
         v.addWidget(self.pagine)
 
+        scheda = Scheda()
+        v = QVBoxLayout(scheda)
+        v.setContentsMargins(14, 8, 14, 11)
+        v.setSpacing(5)
+        fuori.addWidget(scheda)
+        fuori.addStretch()
         v.addWidget(self._etichetta("2. " + t("Dove salvare"), "sezione"))
         dove = QHBoxLayout()
         self.cartella = QLineEdit(self.ricordi.value("cartella", "", str))
@@ -294,32 +279,26 @@ class Finestra(QMainWindow):
         dove.addWidget(self.b_apri)
         v.addLayout(dove)
 
-        v.addStretch()
         v = QVBoxLayout(sotto)
-        v.setContentsMargins(26, 6, 26, 12)
-        v.setSpacing(8)
-        self.barra = QProgressBar()
+        v.setContentsMargins(18, 4, 18, 10)
+        v.setSpacing(3)
+        self.barra = Barra()
         self.barra.setRange(0, 1000)
-        self.barra.setTextVisible(False)
         v.addWidget(self.barra)
-        self.stato = self._etichetta(t("Pronto."), "sotto")
-        self.stato.setMinimumHeight(38)
+        self.stato = self._etichetta(t("Pronto."), "stato")
+        self.stato.setMinimumHeight(24)
+        self.stato.setContentsMargins(7, 0, 7, 0)
         v.addWidget(self.stato)
-        self.b_avvia = QPushButton(t("Avvia"))
-        self.b_avvia.setObjectName("avvia")
+        self.b_avvia = Principale(t("Avvia"))
         self.b_avvia.clicked.connect(self.avvia)
         v.addWidget(self.b_avvia)
 
         piede = QHBoxLayout()
+        piede.setContentsMargins(6, 0, 6, 0)
         caffe = QPushButton(t("☕ Offrimi un caffè"))
         caffe.setObjectName("caffe")
         caffe.setToolTip(t("Donazione volontaria con PayPal. Il programma resta gratuito e completo."))
         caffe.clicked.connect(lambda: self.apri(DONATE_URL))
-        self.b_lingua = QPushButton("English" if lingua.attuale == "it" else "Italiano")
-        self.b_lingua.clicked.connect(
-            lambda: self.cambia_lingua("en" if lingua.attuale == "it" else "it"))
-        info = QPushButton(t("Informazioni"))
-        info.clicked.connect(self.informazioni)
         piede.addWidget(caffe)
         piede.addStretch()
         self.b_aggiorna = QPushButton()
@@ -328,8 +307,6 @@ class Finestra(QMainWindow):
         self.mostra_aggiornamento()
         piede.addWidget(self.b_aggiorna)
         piede.addWidget(self._etichetta(t("versione {}", __version__), "nota", False))
-        piede.addWidget(self.b_lingua)
-        piede.addWidget(info)
         v.addLayout(piede)
 
         i = self.criterio.findData(self.ricordi.value("criterio", "mese", str))
@@ -337,9 +314,11 @@ class Finestra(QMainWindow):
         self.data_nome.setChecked(self.ricordi.value("data_nome", False, bool))
         self.modificate.setChecked(self.ricordi.value("modificate", True, bool))
         (self.b_foto if self.ricordi.value("modo", 0, int) else self.b_tutto).setChecked(True)
+        fondo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        fondo.setFocus()  # nessun pulsante evidenziato all'apertura
         self.setFixedWidth(690)
         self.setMinimumHeight(420)
-        serve = sopra.sizeHint().height() + sotto.sizeHint().height() + 24
+        serve = testata.height() + sopra.sizeHint().height() + sotto.sizeHint().height() + 16
         schermo = self.screen().availableGeometry()
         self.resize(690, min(serve, schermo.height() - 44))  # 44: barra del titolo
         self.move(schermo.x() + (schermo.width() - 690) // 2,
@@ -438,7 +417,10 @@ class Finestra(QMainWindow):
             w.setEnabled(not si)
         self.codifica.setEnabled(not si and not (self.info and self.info["codificato"]))
         self.b_avvia.setEnabled(not si or interrompibile)
+        self.b_avvia.ferma = interrompibile
         self.b_avvia.setText(t("Interrompi") if interrompibile else t("Avvia"))
+        self.barra.attiva(si)
+        self.spia.imposta(bool(self.info))
 
     def lancia(self, crea, fine, interrompibile):
         self.occupa(True, interrompibile)

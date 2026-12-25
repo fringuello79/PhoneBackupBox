@@ -60,6 +60,23 @@ jobs:
           $p = Start-Process $exe -ArgumentList '--prova' -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "il programma non risponde" }
           if ($p.ExitCode -ne 0) { throw "avvio non riuscito: $($p.ExitCode)" }
+      - name: Si aggiorna mentre è aperto e si riapre
+        shell: pwsh
+        run: |
+          $exe = "$env:LOCALAPPDATA\Programs\PhoneBackupBox\PhoneBackupBox.exe"
+          $a = Start-Process $exe -PassThru; Start-Sleep 6
+          if ($a.HasExited) { throw "il programma non resta aperto" }
+          $i = Start-Process (Get-ChildItem build\PhoneBackupBox-*-Setup.exe).FullName -ArgumentList '/S','/RIAPRI' -PassThru; Start-Sleep 4
+          if ($i.HasExited) { throw "l'installatore non ha aspettato la chiusura" }
+          $a.CloseMainWindow() | Out-Null
+          if (-not $a.WaitForExit(10000)) { throw "il programma non si chiude" }
+          if (-not $i.WaitForExit(120000)) { throw "l'installatore non finisce" }
+          if ($i.ExitCode -ne 0) { throw "aggiornamento non riuscito: $($i.ExitCode)" }
+          Start-Sleep 6
+          $n = Get-Process PhoneBackupBox -ErrorAction SilentlyContinue
+          if (-not $n) { throw "il programma non si riapre" }
+          "riaperto: $($n.Path)"
+          $n | Stop-Process
       - name: SHA-256
         run: |
           cd build

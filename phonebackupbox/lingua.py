@@ -225,6 +225,22 @@ EN = {
         "Privacy",
     "Versioni nuove":
         "New versions",
+    "Collegamento interrotto. Sblocca l'iPhone e lascialo collegato: riparto da solo...":
+        "Connection lost. Unlock the iPhone and leave it connected: the copy will restart by itself...",
+    "Interrotto: la copia non è completa. Premi Avvia per ripeterla.":
+        "Stopped: the copy is not complete. Press Start to run it again.",
+    "Aggiornamento non scaricato. Controlla la connessione e riprova.":
+        "Update not downloaded. Check your connection and try again.",
+    "Il file scaricato non è integro: non lo installo. Riprova più tardi.":
+        "The downloaded file is damaged and will not be installed. Try again later.",
+    "Aggiorna alla {}":
+        "Update to {}",
+    "Installo la versione {}? Il programma si chiude e si riapre da solo. I tuoi backup non vengono toccati.":
+        "Install version {}? The program closes and reopens by itself. Your backups are not touched.",
+    "Scarico l'aggiornamento...":
+        "Downloading the update...",
+    "Non riesco ad aprire l'aggiornamento. Riprova più tardi.":
+        "The update could not be opened. Try again later.",
 }
 
 

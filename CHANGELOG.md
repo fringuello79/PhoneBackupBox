@@ -1,12 +1,14 @@
 # Novità
 
-## 1.0.0
+## 1.0.1
 
 Prima versione pubblica.
 
 - Backup completo di iPhone e iPad nella cartella scelta, anche su disco esterno, con password facoltativa che si può cambiare o togliere. Dopo il primo copia solo le novità.
 - Copia di soli foto e video in cartelle ordinate per data di scatto, per tipo o come sul telefono. Copia anche le versioni modificate. Riprende da dove era rimasta e non ricopia i file già salvati.
 - Preparazione guidata del ripristino con Dispositivi Apple o iTunes.
+- Se il computer va in standby o il cavo si stacca, aspetta l'iPhone e riparte da solo.
+- Avvisa quando esce una versione nuova e si aggiorna con un clic.
 - Riconosce da solo l'iPhone quando lo colleghi.
 - In italiano e in inglese.
 - Installazione per Windows senza Python e senza permessi di amministratore.

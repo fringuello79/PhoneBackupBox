@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
-from . import DONATE_URL, DRIVER_URL, PRIVACY_URL, PROJECT_URL, RELEASES_URL, __version__, lingua, motore
+from . import DONATE_URL, DRIVER_URL, PRIVACY_URL, PROJECT_URL, RELEASES_URL, __version__, aggiorna, lingua, motore
 from .foto import CRITERI
 from .lingua import t
 
@@ -39,6 +39,7 @@ QPushButton#avvia { background: #0f766c; color: white; border: none; border-radi
                     font-size: 16px; font-weight: 600; }
 QPushButton#avvia:hover { background: #0b5f57; }
 QPushButton#avvia:disabled { background: #a9c4c0; }
+QPushButton#aggiorna { background: #e4f4f1; border: 1px solid #0f857a; font-weight: 600; }
 QPushButton#caffe { background: #ffd66b; border: 1px solid #e2b53f; font-weight: 600; }
 QLineEdit, QComboBox { background: white; border: 1px solid #c3d1ce; border-radius: 8px; padding: 7px 10px; }
 QComboBox { min-height: 22px; }
@@ -152,7 +153,7 @@ class Finestra(QMainWindow):
         lingua.attuale = self.ricordi.value("lingua", "", str) or (
             "it" if QLocale.system().language() == QLocale.Language.Italian else "en")
         self.info = self.lavoro = None
-        self.controllo = None
+        self.controllo = self.verifica = self.nuova = None
         self.silenzioso = False
         self._costruisci()
         self.visto = None
@@ -161,6 +162,8 @@ class Finestra(QMainWindow):
         if cerca_subito:
             QTimer.singleShot(200, lambda: self.cerca(silenzioso=True))
             self.guardia.start(2500)
+            if aggiorna.possibile():
+                QTimer.singleShot(1500, self.cerca_aggiornamento)
 
     # ---------- aspetto ----------
     def _etichetta(self, testo, nome, a_capo=True):
@@ -319,6 +322,11 @@ class Finestra(QMainWindow):
         info.clicked.connect(self.informazioni)
         piede.addWidget(caffe)
         piede.addStretch()
+        self.b_aggiorna = QPushButton()
+        self.b_aggiorna.setObjectName("aggiorna")
+        self.b_aggiorna.clicked.connect(self.aggiorna)
+        self.mostra_aggiornamento()
+        piede.addWidget(self.b_aggiorna)
         piede.addWidget(self._etichetta(t("versione {}", __version__), "nota", False))
         piede.addWidget(self.b_lingua)
         piede.addWidget(info)
@@ -426,7 +434,7 @@ class Finestra(QMainWindow):
 
     def occupa(self, si, interrompibile=False):
         for w in (self.b_cerca, self.b_scegli, self.b_lingua, self.b_tutto, self.b_foto, self.criterio, self.data_nome,
-                  self.modificate, self.b_password, self.b_ripristina):
+                  self.modificate, self.b_password, self.b_ripristina, self.b_aggiorna):
             w.setEnabled(not si)
         self.codifica.setEnabled(not si and not (self.info and self.info["codificato"]))
         self.b_avvia.setEnabled(not si or interrompibile)
@@ -476,9 +484,43 @@ class Finestra(QMainWindow):
 
     def _annullato(self):
         self.barra.setValue(0)
-        self.stato.setText(t("Interrotto: la copia non è completa. Premi Avvia per riprendere."))
+        self.stato.setText(t("Interrotto: la copia non è completa. Premi Avvia per riprendere.") if self.b_foto.isChecked()
+                           else t("Interrotto: la copia non è completa. Premi Avvia per ripeterla."))
+
+    def cerca_aggiornamento(self):
+        v = self.verifica = Lavoro()
+        v.fine.connect(self._trovato_aggiornamento)
+        v.avvia(lambda: asyncio.to_thread(aggiorna.cerca), sveglio=False)
+
+    def _trovato_aggiornamento(self, nuova):
+        self.nuova = nuova
+        self.mostra_aggiornamento()
+
+    def mostra_aggiornamento(self):
+        self.b_aggiorna.setVisible(bool(self.nuova))
+        if self.nuova:
+            self.b_aggiorna.setText(t("Aggiorna alla {}", self.nuova["versione"]))
+
+    def aggiorna(self):
+        if self.lavoro or not self.chiedi(t(
+                "Installo la versione {}? Il programma si chiude e si riapre da solo. I tuoi backup non vengono toccati.",
+                self.nuova["versione"])) or self.lavoro:
+            return
+        self.stato.setText(t("Scarico l'aggiornamento..."))
+        self.lancia(lambda l: asyncio.to_thread(aggiorna.scarica, self.nuova, l.avanza.emit), self.installa, False)
+
+    def installa(self, file):
+        try:
+            aggiorna.installa(file)
+        except OSError:
+            return self.errore(aggiorna.NonRiuscito(t("Non riesco ad aprire l'aggiornamento. Riprova più tardi.")))
+        self.close()
 
     def errore(self, e):
+        if isinstance(e, aggiorna.NonRiuscito):
+            self.barra.setValue(0)
+            self.stato.setText(t("Non completato."))
+            return self.avviso(str(e))
         self.barra.setValue(0)
         testo = motore.spiega(e)
         if self.info is None:
@@ -520,6 +562,9 @@ class Finestra(QMainWindow):
     def avanza(self, dati):
         if isinstance(dati, tuple):
             fatti, totale, n, quanti = dati
+            if fatti < self.fatti:  # ripartita dopo un'interruzione: la stima ricomincia
+                self.inizio = time.monotonic()
+            self.fatti = fatti
             self.barra.setValue(int(1000 * fatti / totale) if totale else 1000)
             trascorsi = time.monotonic() - self.inizio
             testo = t("File {} di {} · {:.1f} di {:.1f} GB", n, quanti, fatti / GB, totale / GB)
@@ -576,12 +621,15 @@ class Finestra(QMainWindow):
                     return None
                 password = d.nuova.text()
         self.barra.setValue(0)
-        self.inizio = time.monotonic()
+        self.inizio, self.fatti = time.monotonic(), 0
         if solo_foto:
-            self.lancia(lambda l: motore.solo_foto(cartella, criterio, data_nome, modificate,
-                                                   lambda *a: l.avanza.emit(a), l.stato.emit), self.foto_finite, True)
+            self.lancia(lambda l: motore.con_ripresa(
+                lambda av: motore.solo_foto(cartella, criterio, data_nome, modificate, av, l.stato.emit),
+                cartella, lambda *a: l.avanza.emit(a), l.stato.emit), self.foto_finite, True)
         else:
-            self.lancia(lambda l: motore.backup_completo(cartella, password, l.avanza.emit, l.stato.emit),
+            self.lancia(lambda l: motore.con_ripresa(
+                lambda av: motore.backup_completo(cartella, password, av, l.stato.emit),
+                cartella, l.avanza.emit, l.stato.emit, tentativi=4),
                         lambda x: self.backup_finito(x, bool(password)), True)
 
     def backup_finito(self, esito, codificato):

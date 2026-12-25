@@ -7,6 +7,7 @@ import os
 import plistlib
 import shutil
 import sys
+import time
 from pathlib import Path
 
 from pymobiledevice3 import exceptions as ex
@@ -75,7 +76,7 @@ async def backup_completo(cartella, nuova_password, avanzamento, stato):
             # full=False: dopo il primo backup copia solo le novità
             await servizio.backup(full=False, backup_directory=cartella, progress_callback=avanzamento)
         stato(t("Controllo il backup..."))
-        return controlla(Path(cartella) / telefono.udid)
+        return await asyncio.to_thread(controlla, Path(cartella) / telefono.udid)
     finally:
         await telefono.close()
 
@@ -115,6 +116,68 @@ async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, 
                                     avanzamento)
     finally:
         await telefono.close()
+
+
+def _passeggero(e, cartella):
+    """True se l'errore può dipendere da standby, cavo staccato o telefono bloccato, e quindi vale la pena aspettare."""
+    if isinstance(e, (ex.MuxException, ex.ConnectionTerminatedError, ex.NoDeviceConnectedError, ex.DeviceNotFoundError,
+                      ex.PasswordRequiredError, ConnectionError, TimeoutError)):
+        return True
+    return isinstance(e, OSError) and not Path(cartella).is_dir()  # disco esterno non ancora tornato
+
+
+async def _sorveglia(operazione, segnali, passo, salto, attesa):
+    """Esegue `operazione`. Se il computer è andato in standby e poi la copia resta ferma, la chiude con un errore."""
+    compito = asyncio.ensure_future(operazione)
+    prima, risveglio = time.time(), None
+    try:
+        while not (await asyncio.wait({compito}, timeout=passo))[0]:
+            ora = time.time()
+            if ora - prima > salto:
+                risveglio = ora
+            prima = ora
+            if risveglio and segnali["ultimo"] > risveglio:
+                risveglio = None  # la copia è andata avanti da sola
+            if risveglio and ora - risveglio > attesa:
+                raise ex.ConnectionTerminatedError()
+        return compito.result()
+    finally:
+        if not compito.done():
+            compito.cancel()
+            await asyncio.gather(compito, return_exceptions=True)
+
+
+async def con_ripresa(crea, cartella, avanzamento, stato, tentativi=10, passo=3, salto=60, attesa=120, pazienza=300):
+    """Esegue `crea(avanzamento)` e, se il collegamento cade a copia iniziata (per esempio per lo standby), aspetta che
+    iPhone e disco tornino e la rilancia. `pazienza` è il numero di controlli, uno ogni `passo` secondi."""
+    segnali = {"ultimo": 0.0}
+
+    def avanza(*a):
+        segnali["ultimo"] = time.time()
+        avanzamento(*a)
+
+    controlli = pazienza
+    while True:
+        segnali["ultimo"] = 0.0
+        try:
+            return await _sorveglia(crea(avanza), segnali, passo, salto, attesa)
+        except Exception as e:
+            partita = segnali["ultimo"] > 0
+            if partita:
+                tentativi -= 1
+                controlli = pazienza
+            # senza progressi al primo colpo è un problema da mostrare subito, non un'interruzione
+            if not _passeggero(e, cartella) or tentativi <= 0 or (not partita and controlli == pazienza):
+                raise
+            errore = e
+        stato(t("Collegamento interrotto. Sblocca l'iPhone e lascialo collegato: riparto da solo..."))
+        while True:
+            controlli -= 1
+            if controlli <= 0:
+                raise errore
+            await asyncio.sleep(passo)
+            if Path(cartella).is_dir() and await presente():
+                break
 
 
 def trova_backup(cartella):

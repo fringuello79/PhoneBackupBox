@@ -33,3 +33,94 @@ def test_backup_non_concluso(tmp_path):
 
 def test_senza_iphone_nessun_blocco():
     assert asyncio.run(motore.presente()) is None
+
+
+# ---------- ripresa dopo standby o cavo staccato ----------
+def ripresa(tmp_path, monkeypatch, copie, telefono=lambda: "X", **k):
+    """`copie`: cosa fa ogni tentativo. Restituisce (esito, numero di tentativi)."""
+    fatte = []
+
+    async def finto_presente():
+        return telefono()
+
+    def crea(avanza):
+        fatte.append(1)
+        return copie[len(fatte) - 1](avanza)
+
+    monkeypatch.setattr(motore, "presente", finto_presente)
+    opzioni = {"passo": 0.01, "pazienza": 20, **k}
+    try:
+        esito = asyncio.run(motore.con_ripresa(crea, tmp_path, lambda *a: None, lambda s: None, **opzioni))
+    except Exception as e:
+        esito = e
+    return esito, len(fatte)
+
+
+async def cade(avanza):
+    avanza(10)
+    raise motore.ex.ConnectionTerminatedError()
+
+
+async def bloccato(avanza):
+    raise motore.ex.PasswordRequiredError()
+
+
+async def riesce(avanza):
+    avanza(100)
+    return "ok"
+
+
+async def ferma(avanza):
+    avanza(10)
+    await asyncio.sleep(60)
+
+
+def test_riparte_dopo_caduta_e_telefono_bloccato(tmp_path, monkeypatch):
+    assert ripresa(tmp_path, monkeypatch, [cade, bloccato, bloccato, cade, riesce]) == ("ok", 5)
+
+
+def test_errore_iniziale_mostrato_subito(tmp_path, monkeypatch):
+    esito, n = ripresa(tmp_path, monkeypatch, [bloccato])
+    assert isinstance(esito, motore.ex.PasswordRequiredError) and n == 1
+
+
+def test_errore_vero_non_riprova(tmp_path, monkeypatch):
+    async def rotto(avanza):
+        avanza(10)
+        raise motore.ex.InvalidBackupError("x")
+    esito, n = ripresa(tmp_path, monkeypatch, [rotto])
+    assert isinstance(esito, motore.ex.InvalidBackupError) and n == 1
+
+
+def test_si_arrende(tmp_path, monkeypatch):
+    esito, n = ripresa(tmp_path, monkeypatch, [cade] * 9, telefono=lambda: None)
+    assert isinstance(esito, motore.ex.ConnectionTerminatedError) and n == 1
+    assert ripresa(tmp_path, monkeypatch, [cade] * 9, tentativi=3)[1] == 3
+
+
+def test_copia_ferma_dopo_lo_standby(tmp_path, monkeypatch):
+    """L'orologio salta avanti di un'ora e il collegamento resta appeso senza dare errori."""
+    vero, letture = motore.time.time, []
+
+    class Orologio:
+        @staticmethod
+        def time():
+            letture.append(1)
+            return vero() + (3600 if len(letture) > 4 else 0)
+
+    monkeypatch.setattr(motore, "time", Orologio)
+    assert ripresa(tmp_path, monkeypatch, [ferma, riesce], attesa=0.05) == ("ok", 2)
+
+
+def test_interrompi_durante_l_attesa(tmp_path, monkeypatch):
+    async def nessuno():
+        return None
+
+    async def prova():
+        c = asyncio.ensure_future(motore.con_ripresa(cade, tmp_path, lambda *a: None, lambda s: None, passo=0.01))
+        await asyncio.sleep(0.1)
+        c.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await c
+    monkeypatch.setattr(motore, "presente", nessuno)
+    asyncio.run(prova())

@@ -12,6 +12,7 @@
 - **Password facoltativa** per criptare il backup completo; si può cambiare o togliere.
 - **Solo foto e video**, in cartelle ordinate per data di scatto (mese, giorno o anno), per tipo o come sul telefono. Copia anche le versioni modificate nell'app Foto. Se si interrompe, riprende; se lo rilanci, copia solo i file nuovi.
 - **Ripristino guidato:** prepara il backup per Dispositivi Apple o iTunes, senza sostituire quelli già presenti.
+- **Aggiornamenti con un clic** quando esce una versione nuova.
 - In italiano e in inglese. Niente account, niente pubblicità: i tuoi dati restano sul tuo computer.
 
 ## Installazione
@@ -28,6 +29,7 @@ L'installatore non ha una firma digitale, quindi Windows può mostrare «PC prot
 - **Sole foto e video:** questa copia non è criptata. Per proteggerla usa un disco criptato, per esempio con BitLocker.
 - **Password:** la codifica resta impostata sull'iPhone. Se perdi la password, il backup non si può ripristinare.
 - **Ripristino:** premi «Come si ripristina...». L'ultimo passaggio si fa con Dispositivi Apple o iTunes e sostituisce ciò che è sul telefono.
+- **Standby:** durante la copia il computer non si sospende da solo. Se lo sospendi o chiudi il coperchio, al risveglio la copia riparte: foto e video da dove erano, il backup completo dall'inizio. L'iPhone può richiedere il codice.
 - **Disco:** NTFS o exFAT. FAT32 non accetta file oltre 4 GB.
 - Prima di cancellare qualcosa dal telefono, controlla sempre che la copia si apra.
 
@@ -41,6 +43,7 @@ L'installatore non ha una firma digitale, quindi Windows può mostrare «PC prot
 - **Optional password** to encrypt the full backup; you can change or remove it.
 - **Photos and videos only**, into folders sorted by date taken (month, day or year), by type, or as on the phone. It also copies versions edited in the Photos app, resumes if interrupted and copies only new files next time.
 - **Guided restore:** prepares the backup for Apple Devices or iTunes without replacing existing ones.
+- **One-click updates** when a new version is out.
 - Italian and English. No account, no ads: your data stays on your computer.
 
 **Install**
@@ -57,6 +60,7 @@ The installer is not digitally signed, so Windows may show “Windows protected 
 - **Photos and videos only:** this copy is not encrypted. To protect it, use an encrypted drive, for example with BitLocker.
 - **Password:** encryption stays set on the iPhone. If you lose the password, the backup cannot be restored.
 - **Restoring:** press “How to restore...”. The last step is done with Apple Devices or iTunes and replaces what is on the phone.
+- **Sleep:** the computer does not go to sleep by itself during a copy. If you suspend it or close the lid, the copy restarts on wake: photos and videos from where they were, the full backup from the beginning. The iPhone may ask for the passcode.
 - **Drive:** NTFS or exFAT. FAT32 cannot hold files over 4 GB.
 - Always check that the copy opens before deleting anything from the phone.
 

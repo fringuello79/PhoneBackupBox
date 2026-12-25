@@ -4,7 +4,7 @@
 
 ## Italiano
 
-PhoneBackupBox non raccoglie e non invia dati. Non ha account, pubblicità, statistiche né server.
+PhoneBackupBox non raccoglie e non invia i tuoi dati. Non ha account, pubblicità, statistiche né server.
 
 - **Cosa legge:** i dati dell'iPhone che scegli di copiare (backup completo oppure foto e video), nome del telefono, versione di iOS, spazio occupato e codice identificativo del dispositivo.
 - **Dove li mette:** solo nella cartella che scegli. Se usi «Prepara» per il ripristino, anche nella cartella dei backup di Dispositivi Apple o iTunes.
@@ -12,11 +12,12 @@ PhoneBackupBox non raccoglie e non invia dati. Non ha account, pubblicità, stat
 - **Password del backup:** viene passata all'iPhone e non viene salvata né inviata.
 - **Protezione:** i dati sono protetti quanto il disco su cui li metti. Il backup completo si può criptare con una password; la copia di sole foto e video non è criptata.
 - **Come cancellarli:** elimina le cartelle dei backup e disinstalla il programma.
+- **Aggiornamenti:** la versione scaricata da GitHub, quando la apri, chiede a GitHub se ne è uscita una nuova. GitHub vede l'indirizzo IP, come per ogni sito visitato; non viene inviato nulla del telefono o dei backup. La versione del Microsoft Store non lo fa: la aggiorna lo Store.
 - **Siti esterni:** PayPal, Microsoft Store e GitHub si aprono nel browser solo se premi il pulsante, e valgono le loro regole.
 
 ## English
 
-PhoneBackupBox does not collect or send any data. It has no account, ads, analytics or servers.
+PhoneBackupBox does not collect or send your data. It has no account, ads, analytics or servers.
 
 - **What it reads:** the iPhone data you choose to copy (full backup, or photos and videos), the phone's name, iOS version, used space and device identifier.
 - **Where it goes:** only the folder you choose. If you use “Prepare” to restore, also the backup folder of Apple Devices or iTunes.
@@ -24,6 +25,7 @@ PhoneBackupBox does not collect or send any data. It has no account, ads, analyt
 - **Backup password:** it is passed to the iPhone and is never stored or sent.
 - **Protection:** your data is as safe as the drive you put it on. The full backup can be encrypted with a password; the photos and videos copy is not encrypted.
 - **How to delete it:** delete the backup folders and uninstall the program.
+- **Updates:** the version downloaded from GitHub asks GitHub at startup whether a newer one exists. GitHub sees your IP address, as with any website; nothing about the phone or the backups is sent. The Microsoft Store version does not do this: the Store updates it.
 - **External sites:** PayPal, Microsoft Store and GitHub open in the browser only if you press the button, under their own terms.
 
 Contatti / contact: <https://github.com/fringuello79/PhoneBackupBox/issues>

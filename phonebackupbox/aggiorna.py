@@ -3,6 +3,7 @@
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,12 @@ class NonRiuscito(Exception):
 
 def possibile():
     return sys.platform == "win32" and getattr(sys, "frozen", False) and not motore.dallo_store()
+
+
+def pulisci():
+    """Toglie gli installatori scaricati per gli aggiornamenti precedenti."""
+    for vecchio in Path(tempfile.gettempdir()).glob("phonebackupbox-agg-*"):
+        shutil.rmtree(vecchio, ignore_errors=True)
 
 
 def _numeri(versione):
@@ -49,7 +56,7 @@ def cerca():
 
 def scarica(info, avanzamento):
     """Scarica l'installatore e controlla che sia identico a quello pubblicato."""
-    destinazione = Path(tempfile.mkdtemp(prefix="phonebackupbox-")) / FILE
+    destinazione = Path(tempfile.mkdtemp(prefix="phonebackupbox-agg-")) / FILE
     conto, fatti = hashlib.sha256(), 0
     try:
         with requests.get(info["url"], stream=True, timeout=30) as r, open(destinazione, "wb") as f:

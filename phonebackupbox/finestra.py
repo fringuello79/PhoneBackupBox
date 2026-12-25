@@ -1,7 +1,6 @@
 # PhoneBackupBox — © 2026 fringuello79 — GPL-3.0-or-later
 import asyncio
 import shutil
-import tempfile
 import threading
 import time
 from datetime import datetime
@@ -15,7 +14,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from . import DONATE_URL, DRIVER_URL, PRIVACY_URL, PROJECT_URL, RELEASES_URL, __version__, aggiorna, lingua, motore
 from .aspetto import STILE, Barra, Principale, Scelta, Scheda, Spia, Testata
-from .foto import CRITERI
+from .foto import CRITERI, Esito
 from .lingua import t
 
 ICONA = str(Path(__file__).with_name("icona.png"))
@@ -125,14 +124,14 @@ class Finestra(QMainWindow):
         lingua.attuale = self.ricordi.value("lingua", "", str) or (
             "it" if QLocale.system().language() == QLocale.Language.Italian else "en")
         self.info = self.lavoro = None
-        self.controllo = self.verifica = self.nuova = None
-        self.silenzioso = False
+        self.controllo = self.verifica = self.nuova = self.percento = None
+        self.attesa_sblocco = self.interrompibile = self.fermando = self.uscita = False
         self._costruisci()
         self.visto = None
         self.guardia = QTimer(self)
         self.guardia.timeout.connect(self.guarda)
         if cerca_subito:
-            QTimer.singleShot(200, lambda: self.cerca(silenzioso=True))
+            QTimer.singleShot(200, self.cerca)
             self.guardia.start(2500)
             if aggiorna.possibile():
                 QTimer.singleShot(1500, self.cerca_aggiornamento)
@@ -157,7 +156,7 @@ class Finestra(QMainWindow):
         testata = Testata("PhoneBackupBox", t("Il tuo iPhone al sicuro, sul disco che scegli tu"))
         alto = QHBoxLayout(testata)
         if compatta:
-            testata.setFixedHeight(76)
+            testata.setFixedHeight(64)
         alto.setContentsMargins(0, 14, 20, 0)
         alto.addStretch()
         self.b_lingua = QPushButton("English" if lingua.attuale == "it" else "Italiano")
@@ -181,10 +180,10 @@ class Finestra(QMainWindow):
         esterno.addWidget(scorri, 1)
         esterno.addWidget(sotto)
         v = QVBoxLayout(sopra)
-        v.setContentsMargins(16, 6, 16, 0)
-        v.setSpacing(2)
+        v.setContentsMargins(16, 2 if compatta else 6, 16, 0)
+        v.setSpacing(0 if compatta else 2)
 
-        scheda = Scheda()
+        scheda = Scheda(compatta)
         s = QHBoxLayout(scheda)
         s.setContentsMargins(12, 2 if compatta else 7, 14, 2 if compatta else 7)
         s.setSpacing(12)
@@ -208,7 +207,7 @@ class Finestra(QMainWindow):
         s.addWidget(self.b_cerca)
         v.addWidget(scheda)
 
-        scheda = Scheda()
+        scheda = Scheda(compatta)
         fuori, v = v, QVBoxLayout(scheda)
         v.setContentsMargins(14, 5 if compatta else 8, 14, 4 if compatta else 8)
         v.setSpacing(3 if compatta else 5)
@@ -221,7 +220,7 @@ class Finestra(QMainWindow):
         for i, b in enumerate((self.b_tutto, self.b_foto)):
             b.toggled.connect(lambda si, i=i: si and self.pagine.setCurrentIndex(i))
             if compatta:
-                b.setFixedHeight(68)
+                b.setFixedHeight(62)
             scelte.addWidget(b, 1)
         v.addLayout(scelte)
 
@@ -230,7 +229,7 @@ class Finestra(QMainWindow):
         l1, l2 = QVBoxLayout(p1), QVBoxLayout(p2)
         for l in (l1, l2):
             l.setContentsMargins(2, 2, 2, 2)
-            l.setSpacing(5)
+            l.setSpacing(3 if compatta else 5)
         self.codifica = QCheckBox(t("Proteggi il backup con una password (lo cripta)"))
         self.codifica.setToolTip(t("Solo un backup criptato contiene anche password salvate, dati Salute e Wi-Fi."))
         self.b_password = QPushButton(t("Cambia o togli..."))
@@ -264,7 +263,7 @@ class Finestra(QMainWindow):
         self.pagine.addWidget(p2)
         v.addWidget(self.pagine)
 
-        scheda = Scheda()
+        scheda = Scheda(compatta)
         v = QVBoxLayout(scheda)
         v.setContentsMargins(14, 5 if compatta else 8, 14, 7 if compatta else 11)
         v.setSpacing(3 if compatta else 5)
@@ -285,18 +284,18 @@ class Finestra(QMainWindow):
         v.addLayout(dove)
 
         v = QVBoxLayout(sotto)
-        v.setContentsMargins(18, 4, 18, 10)
-        v.setSpacing(3)
+        v.setContentsMargins(18, 2 if compatta else 4, 18, 6 if compatta else 10)
+        v.setSpacing(1 if compatta else 3)
         self.barra = Barra()
         self.barra.setRange(0, 1000)
         v.addWidget(self.barra)
         self.stato = self._etichetta(t("Pronto."), "stato")
-        self.stato.setMinimumHeight(24)
+        self.stato.setMinimumHeight(20 if compatta else 24)
         self.stato.setContentsMargins(7, 0, 7, 0)
         v.addWidget(self.stato)
         self.b_avvia = Principale(t("Avvia"))
         if compatta:
-            self.b_avvia.setFixedHeight(52)
+            self.b_avvia.setFixedHeight(48)
         self.b_avvia.clicked.connect(self.avvia)
         v.addWidget(self.b_avvia)
 
@@ -326,11 +325,24 @@ class Finestra(QMainWindow):
         fondo.setFocus()  # nessun pulsante evidenziato all'apertura
         self.setFixedWidth(690)
         self.setMinimumHeight(420)
-        serve = testata.height() + sopra.sizeHint().height() + sotto.sizeHint().height() + 6
+        self.scorri = scorri
+        scorri.verticalScrollBar().rangeChanged.connect(lambda *_: QTimer.singleShot(0, self._adatta))
+        serve = testata.height() + sopra.layout().totalHeightForWidth(690) + sotto.sizeHint().height() + 6
         schermo = self.screen().availableGeometry()
         self.resize(690, min(serve, schermo.height() - 44))  # 44: barra del titolo
-        self.move(schermo.x() + (schermo.width() - 690) // 2,
-                  schermo.y() + max(0, (schermo.height() - 44 - self.height()) // 2))
+        if not self.isVisible():  # al cambio di lingua resta dov'è
+            self.move(schermo.x() + (schermo.width() - 690) // 2,
+                      schermo.y() + max(0, (schermo.height() - 44 - self.height()) // 2))
+
+    def _adatta(self):
+        """Se un testo più lungo allunga il contenuto, la finestra cresce di quanto manca (mai oltre lo schermo)."""
+        manca = self.scorri.verticalScrollBar().maximum()
+        schermo = self.screen().availableGeometry()
+        alta = min(self.height() + manca, schermo.height() - 44)  # 44: barra del titolo
+        if manca > 0 and alta > self.height():
+            self.resize(690, alta)
+            if self.frameGeometry().bottom() > schermo.bottom():
+                self.move(self.x(), max(schermo.y(), schermo.bottom() - self.frameGeometry().height()))
 
     # ---------- azioni ----------
     def apri(self, url):
@@ -357,32 +369,50 @@ class Finestra(QMainWindow):
             t("Progetto indipendente, non affiliato ad Apple Inc. né approvato da essa. "
               "iPhone, iPad, iCloud e iTunes sono marchi di Apple Inc."))))
 
+    def _ricorda(self):
+        """Salva le scelte fatte, per ritrovarle alla prossima apertura."""
+        self.ricordi.setValue("modo", int(self.b_foto.isChecked()))
+        self.ricordi.setValue("criterio", self.criterio.currentData())
+        self.ricordi.setValue("data_nome", self.data_nome.isChecked())
+        self.ricordi.setValue("modificate", self.modificate.isChecked())
+
     def cambia_lingua(self, codice):
+        self._ricorda()
+        protetto = self.codifica.isChecked()
         lingua.attuale = codice
         self.ricordi.setValue("lingua", codice)
         self._costruisci()
+        self.codifica.setChecked(protetto)
         self.occupa(False)
         if self.info:
             self.trovato(self.info)
+        else:
+            self.cerca()
+
+    def _mostra(self, icona, testo, *bottoni):
+        """Messaggio a testo semplice: può contenere nomi che arrivano dal telefono. Dice quale pulsante è stato scelto."""
+        d = QMessageBox(icona, "PhoneBackupBox", testo, parent=self)
+        d.setTextFormat(Qt.TextFormat.PlainText)
+        creati = [d.addButton(nome, ruolo) for nome, ruolo in bottoni]
+        d.exec()
+        return creati.index(d.clickedButton()) if d.clickedButton() in creati else -1
 
     def chiedi(self, domanda):
-        d = QMessageBox(QMessageBox.Icon.Question, "PhoneBackupBox", domanda, parent=self)
-        si = d.addButton(t("Sì"), QMessageBox.ButtonRole.YesRole)
-        d.addButton(t("No"), QMessageBox.ButtonRole.NoRole)
-        d.exec()
-        return d.clickedButton() is si
+        return self._mostra(QMessageBox.Icon.Question, domanda, (t("Sì"), QMessageBox.ButtonRole.YesRole),
+                            (t("No"), QMessageBox.ButtonRole.NoRole)) == 0
+
+    def avviso(self, testo):
+        self._mostra(QMessageBox.Icon.Information, testo)
 
     def ripristina(self):
-        d = QMessageBox(QMessageBox.Icon.Information, "PhoneBackupBox", t(
+        scelta = self._mostra(QMessageBox.Icon.Information, t(
             "Il ripristino si fa con l'app ufficiale «Dispositivi Apple» (o iTunes):\n\n"
             "1. Premi «Prepara»: copio il backup dove l'app lo trova. L'originale resta dov'è.\n"
             "2. Sull'iPhone disattiva «Dov'è» e controlla che iOS non sia più vecchio di quello del backup.\n"
             "3. Apri Dispositivi Apple, scegli l'iPhone e premi «Ripristina backup».\n\n"
-            "Attenzione: il ripristino sostituisce quello che c'è sul telefono."), parent=self)
-        prepara = d.addButton(t("Prepara"), QMessageBox.ButtonRole.AcceptRole)
-        d.addButton(t("Chiudi"), QMessageBox.ButtonRole.RejectRole)
-        d.exec()
-        if d.clickedButton() is prepara:
+            "Attenzione: il ripristino sostituisce quello che c'è sul telefono."),
+            (t("Prepara"), QMessageBox.ButtonRole.AcceptRole), (t("Chiudi"), QMessageBox.ButtonRole.RejectRole))
+        if scelta == 0:
             self.prepara()
 
     def prepara(self):
@@ -396,22 +426,23 @@ class Finestra(QMainWindow):
         if len(trovati) != 1:
             return self.avviso(t("In questa cartella non c'è un backup completo."))
         self.stato.setText(t("Preparo il backup per il ripristino..."))
-        self.lancia(lambda l: motore.prepara_ripristino(trovati[0], l.avanza.emit), self.preparato, True)
+        self.percento = "ripristino"
+        self.lancia(lambda l: motore.prepara_ripristino(trovati[0], l.avanza.emit), self.preparato, True,
+                    annullato=t("Interrotto: il backup non è stato preparato."))
 
     def preparato(self, dove):
         self.barra.setValue(1000)
         self.stato.setText(t("Backup pronto per il ripristino."))
-        self.avviso(t("Fatto. Ora apri Dispositivi Apple, scegli l'iPhone e premi «Ripristina backup»."))
+        self.avviso(t("Fatto: il backup è in\n{}\n\nOra apri Dispositivi Apple, scegli l'iPhone e premi "
+                      "«Ripristina backup».", dove))
 
     def gestisci_password(self):
         d = DialogoPassword(self, attiva=True)
         if not d.exec():
             return
         vecchia, nuova = d.vecchia.text(), "" if d.togli.isChecked() else d.nuova.text()
-        # il telefono vuole una cartella d'appoggio, che resta vuota
-        appoggio = tempfile.mkdtemp(prefix="phonebackupbox-")
         self.stato.setText(t("Se l'iPhone lo chiede, inserisci il codice..."))
-        self.lancia(lambda l: motore.cambia_password(appoggio, vecchia, nuova), self.password_cambiata, False)
+        self.lancia(lambda l: motore.cambia_password(vecchia, nuova), self.password_cambiata, False)
 
     def password_cambiata(self, attiva):
         self.info["codificato"] = attiva
@@ -430,12 +461,13 @@ class Finestra(QMainWindow):
         self.barra.attiva(si)
         self.spia.imposta(bool(self.info))
 
-    def lancia(self, crea, fine, interrompibile):
+    def lancia(self, crea, fine, interrompibile, errore=None, annullato=None):
+        self.interrompibile, self.fermando = interrompibile, False
         self.occupa(True, interrompibile)
         l = self.lavoro = Lavoro()
         l.fine.connect(lambda x: self._chiuso(lambda: fine(x)))
-        l.errore.connect(lambda e: self._chiuso(lambda: self.errore(e)))
-        l.annullato.connect(lambda: self._chiuso(self._annullato))
+        l.errore.connect(lambda e: self._chiuso(lambda: (errore or self.errore)(e)))
+        l.annullato.connect(lambda: self._chiuso(lambda: self._annullato(annullato)))
         l.avanza.connect(self.avanza)
         l.stato.connect(self.stato.setText)
         l.avvia(lambda: crea(l))
@@ -451,36 +483,56 @@ class Finestra(QMainWindow):
 
     def _visto(self, seriale):
         self.controllo = None
-        if self.lavoro or seriale == self.visto:
+        if self.lavoro:
+            return
+        if seriale == self.visto:
+            if seriale and self.info is None and self.attesa_sblocco:
+                self._riprova()
             return
         gia_noto = self.visto is None and self.info  # trovato dalla ricerca iniziale
         self.visto = seriale
         if seriale and gia_noto:
             return
         if seriale:
-            self.cerca(silenzioso=True)
+            self.cerca()
         elif self.info:
             self.info = None
             self.b_password.hide()
+            self.codifica.setChecked(False)
+            self.codifica.setText(t("Proteggi il backup con una password (lo cripta)"))
             self.nome.setText(t("Collega l'iPhone"))
             self.dettagli.setText(t("Usa il cavo e sblocca il telefono: lo riconosco da solo."))
             self.stato.setText(t("Pronto."))
             self.occupa(False)
 
+    def _riprova(self):
+        """Il telefono c'è ma è bloccato o aspetta «Autorizza»: riprova senza toccare la finestra."""
+        c = self.controllo = Lavoro()
+        c.fine.connect(lambda info: self._riprovato(info, None))
+        c.errore.connect(lambda e: self._riprovato(None, e))
+        c.avvia(motore.leggi_info, sveglio=False)
+
+    def _riprovato(self, info, e):
+        self.controllo = None
+        if self.lavoro or self.info is not None:
+            return
+        self.trovato(info) if info else self.non_collegato(e)
+
     def _chiuso(self, poi):
-        self.lavoro = None
+        self.lavoro = self.percento = None
         self.occupa(False)
         poi()
+        if self.uscita:
+            self.close()
 
-    def _annullato(self):
+    def _annullato(self, testo=None):
         self.barra.setValue(0)
-        self.stato.setText(t("Interrotto: la copia non è completa. Premi Avvia per riprendere.") if self.b_foto.isChecked()
-                           else t("Interrotto: la copia non è completa. Premi Avvia per ripeterla."))
+        self.stato.setText(testo or t("Interrotto: la copia non è completa. Premi Avvia per riprendere."))
 
     def cerca_aggiornamento(self):
         v = self.verifica = Lavoro()
         v.fine.connect(self._trovato_aggiornamento)
-        v.avvia(lambda: asyncio.to_thread(aggiorna.cerca), sveglio=False)
+        v.avvia(lambda: asyncio.to_thread(lambda: (aggiorna.pulisci(), aggiorna.cerca())[1]), sveglio=False)
 
     def _trovato_aggiornamento(self, nuova):
         self.nuova = nuova
@@ -497,6 +549,7 @@ class Finestra(QMainWindow):
                 self.nuova["versione"])) or self.lavoro:
             return
         self.stato.setText(t("Scarico l'aggiornamento..."))
+        self.percento = "aggiornamento"
         self.lancia(lambda l: asyncio.to_thread(aggiorna.scarica, self.nuova, l.avanza.emit), self.installa, False)
 
     def installa(self, file):
@@ -507,31 +560,29 @@ class Finestra(QMainWindow):
         self.close()
 
     def errore(self, e):
-        if isinstance(e, aggiorna.NonRiuscito):
-            self.barra.setValue(0)
-            self.stato.setText(t("Non completato."))
-            return self.avviso(str(e))
+        """Un'operazione non è riuscita: lo dice con un messaggio."""
         self.barra.setValue(0)
-        testo = motore.spiega(e)
-        if self.info is None:
-            self.nome.setText(t("iPhone non collegato"))
-            self.dettagli.setText(testo)
-            self.b_driver.setVisible(motore.manca_driver(e))
-            self.stato.setText(t("Pronto."))
-            return
         self.stato.setText(t("Non completato."))
-        if not self.silenzioso:
-            QMessageBox.warning(self, "PhoneBackupBox", testo)
+        self._mostra(QMessageBox.Icon.Warning, str(e) if isinstance(e, aggiorna.NonRiuscito) else motore.spiega(e))
 
-    def cerca(self, silenzioso=False):
-        self.silenzioso = silenzioso
+    def non_collegato(self, e):
+        """La ricerca dell'iPhone non è riuscita: lo spiega nel riquadro in alto, senza finestre."""
         self.info = None
+        self.nome.setText(t("iPhone non collegato"))
+        self.dettagli.setText(motore.spiega(e))
+        self.b_driver.setVisible(motore.manca_driver(e))
+        self.stato.setText(t("Pronto."))
+        self.attesa_sblocco = motore.sbloccabile(e)
+        self.spia.imposta(False)
+
+    def cerca(self):
+        self.info, self.attesa_sblocco = None, False
         self.nome.setText(t("Cerco l'iPhone..."))
         self.dettagli.setText(t("Se il telefono lo chiede, tocca «Autorizza» e inserisci il codice."))
-        self.lancia(lambda l: motore.leggi_info(), self.trovato, False)
+        self.lancia(lambda l: motore.leggi_info(), self.trovato, False, errore=self.non_collegato)
 
     def trovato(self, info):
-        self.info, self.silenzioso = info, False
+        self.info, self.attesa_sblocco = info, False
         self.b_driver.hide()
         self.nome.setText(info["nome"])
         testo = f"iOS {info['ios']}"
@@ -562,11 +613,13 @@ class Finestra(QMainWindow):
                 resta = trascorsi * (totale - fatti) / fatti
                 testo += " · " + (t("circa {:.0f} min", resta / 60) if resta > 90 else t("quasi finito"))
             self.stato.setText(testo)
-        else:
-            self.barra.setValue(int(dati * 10))
-
-    def avviso(self, testo):
-        QMessageBox.information(self, "PhoneBackupBox", testo)
+        elif dati > 0:  # percentuale; all'inizio l'iPhone può mandare valori negativi
+            self.barra.setValue(int(min(dati, 100) * 10))
+            testo = {"backup": t("Backup in corso: {:.0f}%", dati),
+                     "ripristino": t("Preparo il backup per il ripristino: {:.0f}%", dati),
+                     "aggiornamento": t("Scarico l'aggiornamento: {:.0f}%", dati)}.get(self.percento)
+            if testo:
+                self.stato.setText(testo)
 
     def finito(self, testo, cartella):
         """Segna la data della copia e propone di aprire la cartella."""
@@ -577,11 +630,18 @@ class Finestra(QMainWindow):
         if self.chiedi(testo + "\n\n" + t("Apro la cartella?")):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(cartella)))
 
+    def _interrompi(self):
+        """Chiede conferma e ferma l'operazione in corso. True se l'ha fermata."""
+        if self.chiedi(t("Interrompo la copia in corso?")) and self.lavoro:
+            self.fermando = True
+            self.stato.setText(t("Interrompo..."))
+            self.lavoro.interrompi()
+            return True
+        return False
+
     def avvia(self):
         if self.lavoro:
-            if self.chiedi(t("Interrompo la copia in corso?")) and self.lavoro:
-                self.stato.setText(t("Interrompo..."))
-                self.lavoro.interrompi()
+            self._interrompi()
             return
         cartella, info = self.cartella.text(), self.info
         if not info:
@@ -593,10 +653,7 @@ class Finestra(QMainWindow):
                                "Usa un disco NTFS o exFAT."))
         solo_foto, criterio, data_nome = self.b_foto.isChecked(), self.criterio.currentData(), self.data_nome.isChecked()
         modificate = self.modificate.isChecked()
-        self.ricordi.setValue("modificate", modificate)
-        self.ricordi.setValue("modo", int(solo_foto))
-        self.ricordi.setValue("criterio", criterio)
-        self.ricordi.setValue("data_nome", data_nome)
+        self._ricorda()
         password = None
         if not solo_foto:
             liberi, usati = shutil.disk_usage(cartella).free, info["usati"]
@@ -613,14 +670,18 @@ class Finestra(QMainWindow):
         self.barra.setValue(0)
         self.inizio, self.fatti = time.monotonic(), 0
         if solo_foto:
+            conto = Esito()  # resta lo stesso se la copia riparte dopo un'interruzione
             self.lancia(lambda l: motore.con_ripresa(
-                lambda av: motore.solo_foto(cartella, criterio, data_nome, modificate, av, l.stato.emit),
+                lambda av: motore.solo_foto(cartella, criterio, data_nome, modificate, av, l.stato.emit, conto),
                 cartella, lambda *a: l.avanza.emit(a), l.stato.emit), self.foto_finite, True)
         else:
+            self.percento = "backup"
+            # attesa più lunga: l'iPhone prepara il backup anche per minuti senza mandare nulla
             self.lancia(lambda l: motore.con_ripresa(
                 lambda av: motore.backup_completo(cartella, password, av, l.stato.emit),
-                cartella, l.avanza.emit, l.stato.emit, tentativi=4),
-                        lambda x: self.backup_finito(x, bool(password)), True)
+                cartella, l.avanza.emit, l.stato.emit, tentativi=4, attesa=300),
+                        lambda x: self.backup_finito(x, bool(password)), True,
+                        annullato=t("Interrotto: la copia non è completa. Premi Avvia per ripeterla."))
 
     def backup_finito(self, esito, codificato):
         dove, byte = esito
@@ -638,8 +699,9 @@ class Finestra(QMainWindow):
         self.finito(testo, e.cartella)
 
     def closeEvent(self, evento):
-        if self.lavoro and self.info is not None:
-            self.avvia()  # chiede se interrompere
+        # una copia in corso va prima fermata; se non si ferma, il secondo tentativo chiude comunque
+        if self.lavoro and self.interrompibile and not self.fermando:
+            self.uscita = self._interrompi()
             evento.ignore()
         else:
             evento.accept()

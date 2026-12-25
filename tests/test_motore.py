@@ -124,3 +124,26 @@ def test_interrompi_durante_l_attesa(tmp_path, monkeypatch):
             await c
     monkeypatch.setattr(motore, "presente", nessuno)
     asyncio.run(prova())
+
+
+# ---------- messaggi e casi limite ----------
+def test_messaggi_comprensibili():
+    e = motore.ex
+    assert "Dettagli" in motore.spiega(e.PyMobileDevice3Exception("x")) or "Details" in motore.spiega(
+        e.PyMobileDevice3Exception("x"))
+    for errore in (e.AfcException("x", 28), PermissionError(13, "x"), e.PasscodeRequiredError("x", "id", "26.2"),
+                   e.NotPairedError(),
+                   e.InvalidBackupError("x"), e.PairingDialogResponsePendingError()):
+        assert type(errore).__name__ not in motore.spiega(errore)
+
+
+def test_quando_riprovare_da_soli(tmp_path):
+    e = motore.ex
+    assert motore.sbloccabile(e.PasswordRequiredError()) and motore.sbloccabile(e.PairingDialogResponsePendingError())
+    assert not motore.sbloccabile(e.UserDeniedPairingError()) and not motore.sbloccabile(e.NoDeviceConnectedError())
+    assert not motore._passeggero(e.AfcException("x", 4), tmp_path / "manca")
+    assert motore._passeggero(OSError("x"), tmp_path / "manca") and not motore._passeggero(OSError("x"), tmp_path)
+
+
+def test_cartella_sparita():
+    assert motore.trova_backup("/cartella/che/non/esiste") == []

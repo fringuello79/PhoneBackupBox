@@ -45,8 +45,6 @@ EN = {
         "Tap “Trust” on the iPhone, enter the passcode and try again.",
     "Spazio insufficiente per completare il backup.":
         "Not enough space to complete the backup.",
-    "Il backup già presente in questa cartella è rovinato o incompleto. Scegli una cartella nuova e vuota: quello vecchio non viene toccato.":
-        "The backup already in this folder is damaged or incomplete. Choose a new, empty folder: the old one is left untouched.",
     "Connessione interrotta. Controlla cavo e disco, poi riprova.":
         "Connection lost. Check the cable and the drive, then try again.",
     "Password del backup":
@@ -203,8 +201,6 @@ EN = {
         "Preparing the backup for restoring...",
     "Backup pronto per il ripristino.":
         "Backup ready to restore.",
-    "Fatto. Ora apri Dispositivi Apple, scegli l'iPhone e premi «Ripristina backup».":
-        "Done. Now open Apple Devices, choose the iPhone and press “Restore Backup”.",
     "Se l'iPhone lo chiede, inserisci il codice...":
         "Enter your passcode on the iPhone if asked...",
     "Password cambiata. Vale dal prossimo backup: quelli già fatti conservano la vecchia.":
@@ -241,6 +237,30 @@ EN = {
         "Downloading the update...",
     "Non riesco ad aprire l'aggiornamento. Riprova più tardi.":
         "The update could not be opened. Try again later.",
+    "Per il ripristino serve l'app «Dispositivi Apple» del Microsoft Store: installala, aprila una volta con l'iPhone collegato e riprova.":
+        "Restoring needs the “Apple Devices” app from the Microsoft Store: install it, open it once with the iPhone connected and try again.",
+    "Non riesco a leggere i file dell'iPhone. Sbloccalo, lascialo collegato e riprova.":
+        "The files on the iPhone cannot be read. Unlock it, leave it connected and try again.",
+    "Non posso scrivere in questa cartella. Scegline un'altra e riprova.":
+        "This folder cannot be written to. Choose another one and try again.",
+    "L'iPhone ha rifiutato o interrotto l'operazione. Tienilo sbloccato e riprova.\n\nDettagli: {}":
+        "The iPhone refused or stopped the operation. Keep it unlocked and try again.\n\nDetails: {}",
+    "L'iPhone non accetta il backup presente in questa cartella. Riprova: di solito al secondo tentativo lo ricostruisce da solo. Se succede ancora, scegli una cartella nuova e vuota.":
+        "The iPhone does not accept the backup in this folder. Try again: the second attempt usually rebuilds it. If it happens again, choose a new, empty folder.",
+    "Interrotto: il backup non è stato preparato.":
+        "Stopped: the backup was not prepared.",
+    "Fatto: il backup è in\n{}\n\nOra apri Dispositivi Apple, scegli l'iPhone e premi «Ripristina backup».":
+        "Done: the backup is in\n{}\n\nNow open Apple Devices, choose the iPhone and press “Restore Backup”.",
+    "Backup in corso: {:.0f}%":
+        "Backing up: {:.0f}%",
+    "Preparo il backup per il ripristino: {:.0f}%":
+        "Preparing the backup for restoring: {:.0f}%",
+    "Scarico l'aggiornamento: {:.0f}%":
+        "Downloading the update: {:.0f}%",
+    "Errore imprevisto. Se si ripete, segnalalo:\n\n{}":
+        "Unexpected error. If it happens again, please report it:\n\n{}",
+    "L'iPhone non risponde. Scollegalo, ricollegalo, sbloccalo e riprova.":
+        "The iPhone is not responding. Unplug it, plug it in again, unlock it and try again.",
 }
 
 

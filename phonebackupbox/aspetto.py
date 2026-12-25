@@ -44,7 +44,7 @@ QLineEdit, QComboBox { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:
 QLineEdit:focus, QComboBox:focus { border: 2px solid #0f857a; padding: 6px 9px; }
 QComboBox { min-height: 20px; }
 QComboBox::drop-down { border: none; width: 28px; }
-QComboBox::down-arrow { image: url('@/freccia.png'); width: 12px; height: 8px; }
+QComboBox::down-arrow { image: url("@/freccia.png"); width: 12px; height: 8px; }
 QComboBox QAbstractItemView { background: white; border: 1px solid #b3c5c1; padding: 4px; outline: none;
   selection-background-color: #d5ece8; selection-color: #12222a; }
 QCheckBox { spacing: 9px; }
@@ -52,7 +52,7 @@ QCheckBox::indicator { width: 18px; height: 18px; border-radius: 5px; border: 1p
   background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #e9f0ee, stop:0.3 #ffffff, stop:1 #ffffff); }
 QCheckBox::indicator:hover { border-color: #0f857a; }
 QCheckBox::indicator:focus { border: 2px solid #0f857a; width: 16px; height: 16px; }
-QCheckBox::indicator:checked { border-color: #0a5a52; image: url('@/spunta.png');
+QCheckBox::indicator:checked { border-color: #0a5a52; image: url("@/spunta.png");
   background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2bb3a4, stop:0.48 #14897d, stop:0.52 #0f7a6f, stop:1 #0b665d); }
 QCheckBox::indicator:checked:disabled { background: #9dbdb8; border-color: #8fb0ab; }
 QCheckBox:disabled { color: #6f8086; }
@@ -154,25 +154,22 @@ class Testata(QWidget):
                                 Qt.TransformationMode.SmoothTransformation)
         logo.setDevicePixelRatio(d)
         p.drawPixmap(QPointF(18, 5), logo)
-        f = _carattere(self, 25, QFont.Weight.Bold)
+        f = _carattere(self, 25 if a > 70 else 22, QFont.Weight.Bold)
         for colore, giu in ((QColor(0, 45, 42, 110), 1), (QColor("white"), 0)):
             p.setPen(colore)
             p.setFont(f)
-            p.drawText(QPointF(106, a * 0.48 + giu), self.titolo)
+            p.drawText(QPointF(lato + 22, a * 0.48 + giu), self.titolo)
         p.setPen(QColor("#e2fbf6"))
         p.setFont(_carattere(self, 14))
-        p.drawText(QPointF(107, a * 0.48 + 22), self.sotto)
+        p.drawText(QPointF(lato + 23, a * 0.48 + 22), self.sotto)
 
 
 class Scheda(QFrame):
     """Riquadro bianco con ombra morbida."""
-    MARGINE = 8
-
-    def __init__(self):
+    def __init__(self, compatta=False):
         super().__init__()
         self.setObjectName("vuoto")
-        m = self.MARGINE
-        self.setContentsMargins(m, m - 3, m, m + 1)
+        self.setContentsMargins(8, 3 if compatta else 5, 8, 6 if compatta else 9)
 
     def paintEvent(self, _):
         p = QPainter(self)

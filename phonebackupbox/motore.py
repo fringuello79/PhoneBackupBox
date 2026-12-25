@@ -7,6 +7,7 @@ import os
 import plistlib
 import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -44,6 +45,11 @@ async def presente():
 
 
 async def leggi_info():
+    """Dati del telefono collegato. Non resta in attesa per sempre se il telefono o il driver non rispondono."""
+    return await asyncio.wait_for(_leggi_info(), 90)
+
+
+async def _leggi_info():
     telefono = await collega()
     try:
         info = {"udid": telefono.udid, "nome": await telefono.get_value(key="DeviceName"),
@@ -54,8 +60,7 @@ async def leggi_info():
             info["usati"] = d["TotalDataCapacity"] - d["TotalDataAvailable"]
         except Exception:
             pass  # utile ma non indispensabile
-        async with Mobilebackup2Service(telefono) as servizio:
-            info["codificato"] = await servizio.get_will_encrypt()
+        info["codificato"] = await Mobilebackup2Service(telefono).get_will_encrypt()
         return info
     finally:
         await telefono.close()
@@ -81,18 +86,20 @@ async def backup_completo(cartella, nuova_password, avanzamento, stato):
         await telefono.close()
 
 
-async def cambia_password(cartella, vecchia, nuova):
+async def cambia_password(vecchia, nuova):
     """Cambia la password del backup o, con `nuova` vuota, toglie la codifica."""
     telefono = await collega()
     try:
-        async with Mobilebackup2Service(telefono) as servizio:
-            try:
-                await servizio.change_password(cartella, old=vecchia, new=nuova)
-            except ex.PyMobileDevice3Exception as e:
-                if type(e) is not ex.PyMobileDevice3Exception:
-                    raise
-                raise Avviso(t("Password attuale sbagliata, oppure richiesta annullata sull'iPhone.")) from e
-            return await servizio.get_will_encrypt()
+        # il telefono vuole una cartella d'appoggio, che resta vuota
+        with tempfile.TemporaryDirectory(prefix="phonebackupbox-") as appoggio:
+            async with Mobilebackup2Service(telefono) as servizio:
+                try:
+                    await servizio.change_password(appoggio, old=vecchia, new=nuova)
+                except ex.PyMobileDevice3Exception as e:
+                    if type(e) is not ex.PyMobileDevice3Exception:
+                        raise
+                    raise Avviso(t("Password attuale sbagliata, oppure richiesta annullata sull'iPhone.")) from e
+                return await servizio.get_will_encrypt()
     finally:
         await telefono.close()
 
@@ -107,13 +114,13 @@ def controlla(cartella):
     return cartella, sum(f.stat().st_size for f in cartella.rglob("*") if f.is_file())
 
 
-async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato):
+async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato, esito=None):
     telefono = await collega()
     try:
         stato(t("Leggo l'elenco di foto e video..."))
         async with AfcService(telefono) as afc:
             return await foto.copia(afc, telefono.udid, cartella, criterio, data_nel_nome, modificate,
-                                    avanzamento)
+                                    avanzamento, esito)
     finally:
         await telefono.close()
 
@@ -123,7 +130,10 @@ def _passeggero(e, cartella):
     if isinstance(e, (ex.MuxException, ex.ConnectionTerminatedError, ex.NoDeviceConnectedError, ex.DeviceNotFoundError,
                       ex.PasswordRequiredError, ConnectionError, TimeoutError)):
         return True
-    return isinstance(e, OSError) and not Path(cartella).is_dir()  # disco esterno non ancora tornato
+    if isinstance(e, ex.AfcException) or not isinstance(e, OSError):
+        return False
+    # disco esterno sparito o non ancora pronto (codici di Windows: periferica non pronta, non collegata...)
+    return getattr(e, "winerror", None) in (21, 31, 55, 433, 1167) or not Path(cartella).is_dir()
 
 
 async def _sorveglia(operazione, segnali, passo, salto, attesa):
@@ -180,22 +190,36 @@ async def con_ripresa(crea, cartella, avanzamento, stato, tentativi=10, passo=3,
                 break
 
 
+def sbloccabile(e):
+    """True se basta che la persona sblocchi il telefono o tocchi «Autorizza»: conviene riprovare da soli."""
+    return isinstance(e, (ex.PasswordRequiredError, ex.PasscodeRequiredError, ex.PairingDialogResponsePendingError))
+
+
 def trova_backup(cartella):
     """Backup completi presenti nella cartella scelta (o la cartella stessa, se è un backup)."""
     base = Path(cartella)
-    return [c for c in [base, *sorted(p for p in base.iterdir() if p.is_dir())] if (c / "Manifest.db").is_file()]
+    try:
+        dentro = sorted(p for p in base.iterdir() if p.is_dir())
+    except OSError:
+        dentro = []
+    return [c for c in [base, *dentro] if (c / "Manifest.db").is_file()]
 
 
 def cartella_apple():
     """Dove Dispositivi Apple e iTunes cercano i backup."""
     nuova = Path.home() / "Apple" / "MobileSync" / "Backup"
     vecchia = Path(os.environ.get("APPDATA", Path.home())) / "Apple Computer" / "MobileSync" / "Backup"
-    return vecchia if vecchia.is_dir() and not nuova.is_dir() and not dallo_store() else nuova
+    if vecchia.is_dir() and not nuova.is_dir():
+        if dallo_store():  # da qui la cartella di iTunes non si può scrivere: Windows la devia
+            raise Avviso(t("Per il ripristino serve l'app «Dispositivi Apple» del Microsoft Store: installala, "
+                           "aprila una volta con l'iPhone collegato e riprova."))
+        return vecchia
+    return nuova
 
 
 async def prepara_ripristino(backup, avanzamento):
     """Copia un backup dove lo vedono Dispositivi Apple e iTunes, senza mai sostituirne uno già presente."""
-    controlla(backup)
+    await asyncio.to_thread(controlla, backup)
     destinazione = cartella_apple() / backup.name
     if destinazione.exists():
         if destinazione.resolve() == backup.resolve():
@@ -241,21 +265,31 @@ def spiega(e):
         return str(e)
     if isinstance(e, foto.SpazioInsufficiente):
         return t("Spazio insufficiente sul disco: servono circa {:.1f} GB.", e.args[0] / GB)
+    if isinstance(e, ex.AfcException):
+        return t("Non riesco a leggere i file dell'iPhone. Sbloccalo, lascialo collegato e riprova.")
     if isinstance(e, OSError) and e.errno == errno.ENOSPC:
         return t("Il disco è pieno.")
+    if isinstance(e, TimeoutError) and not isinstance(e, ex.PyMobileDevice3Exception):
+        return t("L'iPhone non risponde. Scollegalo, ricollegalo, sbloccalo e riprova.")
+    if isinstance(e, PermissionError):
+        return t("Non posso scrivere in questa cartella. Scegline un'altra e riprova.")
+    if type(e) is ex.PyMobileDevice3Exception:  # l'iPhone ha risposto con un errore suo
+        return t("L'iPhone ha rifiutato o interrotto l'operazione. Tienilo sbloccato e riprova.\n\nDettagli: {}",
+                 str(e)[:300])
     casi = [
         (ex.ConnectionFailedToUsbmuxdError,
          t("Manca il driver Apple oppure è fermo. Installa «Dispositivi Apple» dal Microsoft Store, "
          "aprilo una volta con l'iPhone collegato e riprova.")),
         (ex.NoDeviceConnectedError,
          t("Nessun iPhone trovato. Sbloccalo e prova un altro cavo (che trasmetta dati) o un'altra porta USB.")),
-        (ex.PasswordRequiredError, t("L'iPhone è bloccato: sbloccalo e riprova.")),
+        ((ex.PasswordRequiredError, ex.PasscodeRequiredError), t("L'iPhone è bloccato: sbloccalo e riprova.")),
         (ex.UserDeniedPairingError, t("Autorizzazione negata. Scollega, ricollega e tocca «Autorizza» sull'iPhone.")),
-        (ex.PairingError, t("Tocca «Autorizza» sull'iPhone, inserisci il codice e riprova.")),
+        ((ex.PairingError, ex.NotPairedError, ex.NotTrustedError, ex.FatalPairingError),
+         t("Tocca «Autorizza» sull'iPhone, inserisci il codice e riprova.")),
         (ex.NotEnoughDiskSpaceError, t("Spazio insufficiente per completare il backup.")),
         (ex.InvalidBackupError,
-         t("Il backup già presente in questa cartella è rovinato o incompleto. Scegli una cartella nuova e vuota: "
-         "quello vecchio non viene toccato.")),
+         t("L'iPhone non accetta il backup presente in questa cartella. Riprova: di solito al secondo tentativo "
+           "lo ricostruisce da solo. Se succede ancora, scegli una cartella nuova e vuota.")),
         (ex.ConnectionTerminatedError, t("Connessione interrotta. Controlla cavo e disco, poi riprova.")),
     ]
     return next((testo for tipo, testo in casi if isinstance(e, tipo)), f"{type(e).__name__}: {e}")

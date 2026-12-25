@@ -38,7 +38,7 @@ def mov(iso=b"2022-08-09T21:30:00+0200"):
 
 class Afc:
     def __init__(self, file, rotti=()):
-        self.file, self.rotti, self.aperti = file, rotti, {}
+        self.file, self.rotti, self.aperti, self.corto = file, rotti, {}, None
 
     async def listdir(self, p):
         if p == "/DCIM":
@@ -61,7 +61,7 @@ class Afc:
         return 1
 
     async def fread(self, h, n):
-        return self.aperti[h].read(n)
+        return self.aperti[h].read(n if self.corto is None else self.corto)
 
     async def fclose(self, h):
         pass
@@ -136,6 +136,41 @@ def test_versioni_modificate(tmp_path):
 def test_nomi_pericolosi():
     assert foto.nome_sicuro("..\\..\\x:y.jpg") == ".._.._x_y.jpg"
     assert foto.nome_sicuro("..") == "_"
+    assert foto.nome_sicuro("con.jpg") == "_con.jpg"
+
+
+def test_rullino_vuoto(tmp_path):
+    e = copia(Afc({}), tmp_path)
+    assert (e.copiati, e.gia_presenti, e.errori) == (0, 0, [])
+
+
+def test_file_troncato_segnalato(tmp_path):
+    afc = Afc({"/DCIM/100APPLE/IMG_0009.JPG": jpeg()})
+    afc.corto = 0
+    e = copia(afc, tmp_path)
+    assert e.copiati == 0 and len(e.errori) == 1 and nomi(e) == []
+
+
+def test_copia_rimasta_fuori_dall_elenco(tmp_path):
+    """Programma chiuso di colpo: il file c'è ma l'elenco no. Non deve nascere un doppione."""
+    e = copia(Afc(FILE), tmp_path)
+    (e.cartella / foto.INDICE).unlink()
+    e = copia(Afc(FILE), tmp_path)
+    assert e.copiati == 5 and len(nomi(e)) == 5
+
+
+def test_elenco_rovinato(tmp_path):
+    e = copia(Afc(FILE), tmp_path)
+    (e.cartella / foto.INDICE).write_text('{"udid": {"/DCIM/100APPLE/IMG_0001.JPG": 7}, "x": []}', "utf-8")
+    assert copia(Afc(FILE), tmp_path).copiati == 5
+
+
+def test_conto_dopo_una_ripresa(tmp_path):
+    """Dopo un'interruzione i file già copiati in questo giro restano contati come nuovi."""
+    meta = dict(list(FILE.items())[:2])
+    conto = asyncio.run(foto.copia(Afc(meta), "udid", tmp_path, "mese", False, False, lambda *a: None))
+    conto = asyncio.run(foto.copia(Afc(FILE), "udid", tmp_path, "mese", False, False, lambda *a: None, conto))
+    assert (conto.copiati, conto.gia_presenti) == (5, 0)
 
 
 def test_spazio(tmp_path, monkeypatch):

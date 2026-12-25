@@ -20,13 +20,15 @@ VIAddVersionKey "LegalCopyright" "(c) 2026 fringuello79 - GPL-3.0-or-later"
 !define MUI_ICON "icona.ico"
 !define MUI_UNICON "icona.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\PhoneBackupBox.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Apri PhoneBackupBox"
+!define MUI_FINISHPAGE_RUN_TEXT "$(APRI)"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Italian"
 !insertmacro MUI_LANGUAGE "English"
+LangString APRI ${LANG_ITALIAN} "Apri PhoneBackupBox"
+LangString APRI ${LANG_ENGLISH} "Open PhoneBackupBox"
 
 Section
   ; se il programma e' ancora aperto aspetta che si chiuda (fino a 30 secondi), poi lo chiede
@@ -78,4 +80,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Disinstalla.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${CHIAVE}"
+  ; le scelte ricordate dal programma
+  DeleteRegKey HKCU "Software\fringuello79\PhoneBackupBox"
+  DeleteRegKey /ifempty HKCU "Software\fringuello79"
 SectionEnd

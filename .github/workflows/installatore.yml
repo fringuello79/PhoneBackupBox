@@ -100,6 +100,7 @@ jobs:
           $im = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($im).CopyFromScreen(0, 0, 0, 0, $im.Size)
           $im.Save("$pwd\schermo.png")
+          python -c "import base64,io;from PIL import Image;i=Image.open('schermo.png').convert('RGB');b=io.BytesIO();i.save(b,'JPEG',quality=70);[print('IMG:'+base64.b64encode(b.getvalue()[k:k+3000]).decode()) for k in range(0,len(b.getvalue()),3000)]"
           $p | Stop-Process
       - name: Controllo ufficiale di Microsoft (WACK)
         continue-on-error: true

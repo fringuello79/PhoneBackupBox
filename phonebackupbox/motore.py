@@ -16,6 +16,7 @@ from pathlib import Path
 from pymobiledevice3 import exceptions as ex
 from pymobiledevice3 import usbmux
 from pymobiledevice3.lockdown import create_using_usbmux
+from pymobiledevice3.services import device_link as _collegamento
 from pymobiledevice3.services.afc import AfcService
 from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service
 
@@ -78,9 +79,48 @@ async def _leggi_info():
         await telefono.close()
 
 
+def a_meta(cartella_telefono):
+    """Byte già scritti da un backup rimasto a metà, che il prossimo riscriverà. 0 se lì c'è un backup concluso, su cui
+    il prossimo sarà incrementale, o se non c'è nulla."""
+    c = Path(cartella_telefono)
+    try:
+        if not c.is_dir() or all((c / n).is_file() and (c / n).stat().st_size for n in
+                                 ("Manifest.plist", "Manifest.db", "Status.plist")):
+            return 0
+    except OSError:
+        return 0
+    totale = 0
+    for f in c.rglob("*"):
+        try:
+            if f.is_file():
+                totale += f.stat().st_size
+        except OSError:
+            pass
+    return totale
+
+
+# Dopo un backup interrotto il telefono rifà il conto da capo e pretende di nuovo tutto lo spazio, senza contare che i
+# file già arrivati verranno solo riscritti. Per questo allo spazio libero si aggiunge quello che occupano.
+_riscrivibili = 0
+_spazio_libero_originale = _collegamento.DeviceLink.get_free_disk_space
+
+
+async def _spazio_libero(self, messaggio):
+    if not _riscrivibili:
+        return await _spazio_libero_originale(self, messaggio)
+    libero = shutil.disk_usage(self.root_path).free + _riscrivibili
+    self._reported_free_space = libero
+    await self.status_response(0, status_dict=libero)
+
+
+_collegamento.DeviceLink.get_free_disk_space = _spazio_libero
+
+
 async def backup_completo(cartella, nuova_password, avanzamento, stato):
+    global _riscrivibili
     telefono = await collega()
     try:
+        _riscrivibili = await asyncio.to_thread(a_meta, Path(cartella) / telefono.udid)
         if nuova_password:
             async with Mobilebackup2Service(telefono) as servizio:
                 if not await servizio.get_will_encrypt():
@@ -95,6 +135,7 @@ async def backup_completo(cartella, nuova_password, avanzamento, stato):
         stato(t("Controllo il backup..."))
         return await asyncio.to_thread(controlla, Path(cartella) / telefono.udid)
     finally:
+        _riscrivibili = 0
         await telefono.close()
 
 
@@ -377,7 +418,7 @@ def _rifiuto_per_spazio(e):
                  "Libera spazio o scegli un disco più capiente.") + "\n\n" + perche
     chiesti, visti = numeri
     return t("L'iPhone ha rifiutato il backup: secondo il suo conto servono almeno {} GB liberi sul disco scelto, "
-             "e ce ne sono {}. Libera spazio o scegli un disco più capiente.",
+             "e quelli utilizzabili sono {}. Libera spazio o scegli un disco più capiente.",
              chiesti // GB + 1, visti // GB) + "\n\n" + perche
 
 

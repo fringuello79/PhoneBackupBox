@@ -1,6 +1,6 @@
 # Novità
 
-## 1.0.8
+## 1.0.9
 
 Prima versione pubblica.
 
@@ -9,6 +9,7 @@ Prima versione pubblica.
 - «Info memoria» spiega quanto spazio risulta occupato sul telefono e quante foto ci sono davvero; una guida dice come recuperare quelle rimaste solo su iCloud.
 - Preparazione guidata del ripristino con Dispositivi Apple o iTunes.
 - Se l'iPhone rifiuta il backup per mancanza di spazio sul disco, dice quanti GB liberi pretende e quanti ne ha trovati.
+- Se un backup completo è rimasto a metà, quando riparte non viene più rifiutato per lo spazio occupato dai file già copiati.
 - Se il computer va in standby o il cavo si stacca, aspetta l'iPhone e riparte da solo.
 - Avvisa quando esce una versione nuova e si aggiorna con un clic.
 - Riconosce da solo l'iPhone quando lo colleghi.

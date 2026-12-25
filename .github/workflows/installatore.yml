@@ -168,5 +168,11 @@ jobs:
           t = open("CHANGELOG.md", encoding="utf-8").read()
           print(re.search(r"^## " + re.escape(sys.argv[1]) + r"\b[^\n]*\n(.*?)(?=^## |\Z)", t, re.S | re.M).group(1).strip())
           PY
-          gh release create "$GITHUB_REF_NAME" dist/PhoneBackupBox-Setup.exe dist/SHA256SUMS.txt --verify-tag \
-            --title "PhoneBackupBox ${{ needs.build.outputs.ver }}" --notes-file note.md
+          # se la Release è già stata creata a mano dal sito di GitHub, ci aggiunge i file e le note
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/PhoneBackupBox-Setup.exe dist/SHA256SUMS.txt --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "PhoneBackupBox ${{ needs.build.outputs.ver }}" --notes-file note.md
+          else
+            gh release create "$GITHUB_REF_NAME" dist/PhoneBackupBox-Setup.exe dist/SHA256SUMS.txt --verify-tag \
+              --title "PhoneBackupBox ${{ needs.build.outputs.ver }}" --notes-file note.md
+          fi

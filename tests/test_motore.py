@@ -172,3 +172,34 @@ def test_rifiuto_per_spazio_senza_numeri():
     errore = motore.ex.NotEnoughDiskSpaceError("Device refused the backup: {'ErrorCode': 105}.")
     assert motore.spazio_chiesto(errore) is None
     assert "GB" not in motore.spiega(errore) and "105" not in motore.spiega(errore)
+
+
+def test_a_meta_conta_solo_i_backup_non_conclusi(tmp_path):
+    assert motore.a_meta(tmp_path / "manca") == 0
+    c = tmp_path / "udid"
+    (c / "ab").mkdir(parents=True)
+    (c / "ab" / "abcd").write_bytes(b"x" * 1000)
+    (c / "Status.plist").write_bytes(b"s" * 10)
+    (c / "Manifest.plist").touch()
+    assert motore.a_meta(c) == 1010
+    (c / "Manifest.plist").write_bytes(b"m")
+    (c / "Manifest.db").write_bytes(b"d")
+    assert motore.a_meta(c) == 0
+
+
+def test_spazio_libero_aggiunge_i_file_da_riscrivere(tmp_path, monkeypatch):
+    import shutil
+
+    class Finto:
+        root_path = tmp_path
+        detto = None
+
+        async def status_response(self, codice, testo=None, status_dict=None):
+            self.detto = (codice, status_dict)
+
+    libero = shutil.disk_usage(tmp_path).free
+    monkeypatch.setattr(motore.shutil, "disk_usage", lambda p: type("U", (), {"free": libero})())
+    monkeypatch.setattr(motore, "_riscrivibili", 5000)
+    f = Finto()
+    asyncio.run(motore._spazio_libero(f, None))
+    assert f.detto == (0, libero + 5000) and f._reported_free_space == libero + 5000

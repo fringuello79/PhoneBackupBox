@@ -52,9 +52,9 @@ EN = {
         "The iPhone refused the backup: by its count there is not enough space on the chosen drive. "
         "Free up space or choose a larger drive.",
     "L'iPhone ha rifiutato il backup: secondo il suo conto servono almeno {} GB liberi sul disco scelto, "
-    "e ce ne sono {}. Libera spazio o scegli un disco più capiente.":
+    "e quelli utilizzabili sono {}. Libera spazio o scegli un disco più capiente.":
         "The iPhone refused the backup: by its count at least {} GB must be free on the chosen drive, "
-        "and there are {}. Free up space or choose a larger drive.",
+        "and {} are usable. Free up space or choose a larger drive.",
     "Connessione interrotta. Controlla cavo e disco, poi riprova.":
         "Connection lost. Check the cable and the drive, then try again.",
     "Password del backup":

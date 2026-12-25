@@ -125,7 +125,8 @@ def controlla(cartella):
     return cartella, sum(f.stat().st_size for f in cartella.rglob("*") if f.is_file())
 
 
-async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato, esito=None, nota=None):
+async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato, esito=None, nota=None,
+                    ridotte=False):
     telefono = await collega()
     try:
         stato(t("Leggo l'elenco di foto e video..."))
@@ -133,9 +134,51 @@ async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, 
             quante, attivo = await foto.libreria(afc)
             return await foto.copia(afc, telefono.udid, cartella, criterio, data_nel_nome, modificate,
                                     avanzamento, esito, lambda n: stato(t("Leggo l'elenco di foto e video: {}...", n)),
-                                    (lambda file, byte: nota(file, byte, quante, attivo)) if nota else None)
+                                    (lambda file, byte: nota(file, byte, quante, attivo)) if nota else None, ridotte)
     finally:
         await telefono.close()
+
+
+def _lati_jpeg(dati):
+    """(larghezza, altezza) di un JPEG, oppure None."""
+    i = 2
+    while dati[:2] == b"\xff\xd8" and i + 9 < len(dati) and dati[i] == 0xFF:
+        segno, lungo = dati[i + 1], int.from_bytes(dati[i + 2:i + 4], "big")
+        if 0xC0 <= segno <= 0xCF and segno not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(dati[i + 7:i + 9], "big"), int.from_bytes(dati[i + 5:i + 7], "big")
+        i += 2 + lungo
+    return None
+
+
+async def _struttura(afc, righe):
+    """Per i dettagli tecnici: come il telefono organizza le versioni ridotte delle foto. Raccoglie solo nomi di
+    sistema, pesi e misure: i codici che identificano le singole foto vengono tolti, e nessuna immagine viene salvata."""
+    def anonimo(nome):
+        return "<codice>" + nome[36:] if len(nome) > 36 and nome[8] == "-" else nome
+
+    for base in (foto.RIDOTTE + foto.RULLINO, foto.RIDOTTE + "/PhotoData", foto.RIDOTTE + foto.ICLOUD):
+        gruppi = await foto._voci(afc, base)
+        totale = 0
+        for gruppo in gruppi:
+            totale += len(await foto._voci(afc, posixpath.join(base, gruppo)))
+        righe.append(f"{base}: {len(gruppi)} cartelle ({', '.join(gruppi[:4])}), {totale} voci in tutto")
+        if base.endswith("/PhotoData"):
+            continue
+        for gruppo in gruppi[:2]:
+            dentro, campione = posixpath.join(base, gruppo), []
+            voci = await foto._voci(afc, dentro)
+            for nome in voci[:8]:
+                file, extra = posixpath.join(dentro, nome), ""
+                try:
+                    peso = (await afc.stat(file))["st_size"]
+                    if nome.lower().endswith((".jpg", ".jpeg")) and peso < (3 << 20) and len(campione) < 3:
+                        contenuto = await afc.get_file_contents(file)
+                        con_data = bool(foto._EXIF_DATA.search(contenuto))
+                        extra = f" {_lati_jpeg(contenuto)} data nel file: {'sì' if con_data else 'no'}"
+                except (ex.AfcException, OSError, ValueError):
+                    peso = "?"
+                campione.append(f"{anonimo(nome)}={peso}{extra}")
+            righe.append(f"{dentro}: {len(voci)} voci: " + "; ".join(campione))
 
 
 async def memoria(stato):
@@ -157,21 +200,7 @@ async def memoria(stato):
                 area = "modificate" if "/Mutations/" in file else "icloud" if "/CPLAssets/" in file else "rullino"
                 quanti, byte = dati["aree"].get(area, (0, 0))
                 dati["aree"][area] = (quanti + 1, byte + st["st_size"])
-            # per i dettagli tecnici: come sono organizzate le cartelle delle foto (solo nomi di sistema e pesi)
-            ridotte = "/PhotoData/resources/derivatives"
-            for cartella in ("/PhotoData", "/PhotoData/resources", ridotte, "/PhotoData/Metadata"):
-                voci = await foto._voci(afc, cartella)
-                dati["struttura"].append(f"{cartella}: {len(voci)} voci: " + ", ".join(voci[:30]))
-            for gruppo in (await foto._voci(afc, ridotte))[:2]:
-                dentro, campione = posixpath.join(ridotte, gruppo), []
-                voci = await foto._voci(afc, dentro)
-                for nome in voci[:6]:
-                    try:
-                        peso = (await afc.stat(posixpath.join(dentro, nome)))["st_size"]
-                    except ex.AfcException:
-                        peso = "?"
-                    campione.append(f"{nome[36:] or nome[-12:]}={peso}")
-                dati["struttura"].append(f"{dentro}: {len(voci)} voci: " + ", ".join(campione))
+            await _struttura(afc, dati["struttura"])
         return dati
     finally:
         await telefono.close()

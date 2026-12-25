@@ -1,12 +1,13 @@
 # Novità
 
-## 1.0.5
+## 1.0.6
 
 Prima versione pubblica.
 
 - Backup completo di iPhone e iPad nella cartella scelta, anche su disco esterno, con password facoltativa che si può cambiare o togliere. Dopo il primo copia solo le novità.
 - Copia di soli foto e video in cartelle ordinate per data di scatto, per tipo o come sul telefono. Copia anche le versioni modificate e gli originali che il telefono ha scaricato da iCloud. Riprende da dove era rimasta e non ricopia i file già salvati.
 - «Info memoria» spiega quanto spazio risulta occupato sul telefono e quante foto ci sono davvero; una guida dice come recuperare quelle rimaste solo su iCloud.
+- In prova: copia delle versioni ridotte delle foto rimaste solo su iCloud, in una cartella a parte.
 - Preparazione guidata del ripristino con Dispositivi Apple o iTunes.
 - Se il computer va in standby o il cavo si stacca, aspetta l'iPhone e riparte da solo.
 - Avvisa quando esce una versione nuova e si aggiorna con un clic.

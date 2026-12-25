@@ -199,6 +199,27 @@ def test_libreria_e_foto_solo_su_icloud():
     assert foto.solo_su_icloud(99926, 209, False) == 0 and foto.solo_su_icloud(1000, 1100, True) == 0
 
 
+def test_versioni_ridotte_solo_di_cio_che_manca(tmp_path):
+    """Delle foto rimaste su iCloud copia la versione ridotta più pesante, a parte; non di quelle già presenti."""
+    codice = "0A1B2C3D-1111-2222-3333-444455556666"
+    grande = jpeg("2018:02:03 04:05:06") + b"x" * 500
+    file = {**FILE,
+            "/PhotoData/Metadata/DCIM/100APPLE/IMG_0001.medium.JPG": jpeg(),       # l'originale c'è: non serve
+            "/PhotoData/Metadata/DCIM/100APPLE/IMG_0777.THM": b"piccola",
+            "/PhotoData/Metadata/DCIM/100APPLE/IMG_0777.thumb.JPG": jpeg("2018:02:03 04:05:06"),
+            "/PhotoData/Metadata/DCIM/100APPLE/IMG_0777.medium.JPG": grande,
+            "/PhotoData/Metadata/DCIM/100APPLE/IMG_0777.medium.MP4": mov(None),
+            f"/PhotoData/Metadata/PhotoData/CPLAssets/group7/{codice}.JPG": jpeg("2017:01:02 03:04:05")}
+    assert copia(Afc(file), tmp_path / "senza").copiati == 5
+    e = asyncio.run(foto.copia(Afc(file), "udid", tmp_path, "anno", False, False, lambda *a: None, ridotte=True))
+    r = foto.CARTELLA_RIDOTTE
+    assert (e.copiati, e.ridotte) == (8, 3)
+    assert {f"{r}/2018/IMG_0777.JPG", f"{r}/2021/IMG_0777.MP4", f"{r}/2017/2017-01-02_03.04.05_0A1B2C3D.JPG"} <= set(nomi(e))
+    assert (e.cartella / r / "2018" / "IMG_0777.JPG").read_bytes() == grande
+    e = asyncio.run(foto.copia(Afc(file), "udid", tmp_path, "anno", False, False, lambda *a: None, ridotte=True))
+    assert (e.copiati, e.gia_presenti) == (0, 8)
+
+
 def test_spazio(tmp_path, monkeypatch):
     monkeypatch.setattr(foto.shutil, "disk_usage", lambda p: type("D", (), {"free": 10}))
     with pytest.raises(foto.SpazioInsufficiente):

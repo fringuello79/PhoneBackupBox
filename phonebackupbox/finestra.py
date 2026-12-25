@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from . import DONATE_URL, DRIVER_URL, PRIVACY_URL, PROJECT_URL, RELEASES_URL, __version__, aggiorna, lingua, motore
 from .aspetto import STILE, Barra, Dono, Principale, Scelta, Scheda, Spia, Testata
-from .foto import CRITERI, Esito, solo_su_icloud
+from .foto import CARTELLA_RIDOTTE, CRITERI, Esito, solo_su_icloud
 from .lingua import t
 
 ICONA = str(Path(__file__).with_name("icona.png"))
@@ -274,6 +274,10 @@ class Finestra(QMainWindow):
         l2.addWidget(self.data_nome)
         self.modificate = QCheckBox(t("Copia anche le versioni modificate nell'app Foto"))
         l2.addWidget(self.modificate)
+        self.ridotte = QCheckBox(t("Copia anche le versioni ridotte delle foto rimaste su iCloud (in prova)"))
+        self.ridotte.setToolTip(t("Sono le copie più piccole che il telefono tiene per mostrarti le foto: qualità più "
+                                  "bassa degli originali. Finiscono in una cartella a parte."))
+        l2.addWidget(self.ridotte)
         l2.addWidget(self._etichetta(
             t("Dal telefono non viene cancellato nulla. I file rimasti solo su iCloud non si possono copiare da qui."),
             "nota"))
@@ -348,6 +352,7 @@ class Finestra(QMainWindow):
         self.criterio.setCurrentIndex(max(i, 0))
         self.data_nome.setChecked(self.ricordi.value("data_nome", False, bool))
         self.modificate.setChecked(self.ricordi.value("modificate", True, bool))
+        self.ridotte.setChecked(self.ricordi.value("ridotte", False, bool))
         (self.b_foto if self.ricordi.value("modo", 0, int) else self.b_tutto).setChecked(True)
         fondo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         fondo.setFocus()  # nessun pulsante evidenziato all'apertura
@@ -417,6 +422,8 @@ class Finestra(QMainWindow):
                 "Alla fine copia la cartella sul disco esterno.\n\n"
                 "3. Chiedere ad Apple una copia completa. Sul sito privacy.apple.com scegli «Richiedi una copia "
                 "dei tuoi dati» e poi «Foto di iCloud». In qualche giorno Apple prepara i file da scaricare.\n\n"
+                "Se ti basta una qualità più bassa c'è anche una quarta strada, in prova: spunta «Copia anche le "
+                "versioni ridotte delle foto rimaste su iCloud» e premi Avvia. Sono già nel telefono.\n\n"
                 "PhoneBackupBox non entra nel tuo account iCloud e non ti chiede mai la password Apple."),
                 (t("Apri privacy.apple.com"), QMessageBox.ButtonRole.ActionRole),
                 (t("Chiudi"), QMessageBox.ButtonRole.RejectRole)) == 0:
@@ -494,6 +501,7 @@ class Finestra(QMainWindow):
         self.ricordi.setValue("criterio", self.criterio.currentData())
         self.ricordi.setValue("data_nome", self.data_nome.isChecked())
         self.ricordi.setValue("modificate", self.modificate.isChecked())
+        self.ricordi.setValue("ridotte", self.ridotte.isChecked())
 
     def cambia_lingua(self, codice):
         self._ricorda()
@@ -571,7 +579,7 @@ class Finestra(QMainWindow):
 
     def occupa(self, si, interrompibile=False):
         for w in (self.b_cerca, self.b_scegli, self.b_lingua, self.b_tutto, self.b_foto, self.criterio, self.data_nome,
-                  self.modificate, self.b_password, self.b_ripristina, self.b_aggiorna, self.b_memoria):
+                  self.modificate, self.ridotte, self.b_password, self.b_ripristina, self.b_aggiorna, self.b_memoria):
             w.setEnabled(not si)
         self.codifica.setEnabled(not si and not (self.info and self.info["codificato"]))
         self.b_avvia.setEnabled(not si or interrompibile)
@@ -776,7 +784,7 @@ class Finestra(QMainWindow):
             return self.avviso(t("Il disco è in FAT32 e non accetta file oltre 4 GB, come i video lunghi. "
                                "Usa un disco NTFS o exFAT."))
         solo_foto, criterio, data_nome = self.b_foto.isChecked(), self.criterio.currentData(), self.data_nome.isChecked()
-        modificate = self.modificate.isChecked()
+        modificate, ridotte = self.modificate.isChecked(), self.ridotte.isChecked()
         self._ricorda()
         password = None
         if not solo_foto:
@@ -798,7 +806,7 @@ class Finestra(QMainWindow):
             conto = Esito()  # resta lo stesso se la copia riparte dopo un'interruzione
             self.lancia(lambda l: motore.con_ripresa(
                 lambda av: motore.solo_foto(cartella, criterio, data_nome, modificate, av, l.stato.emit, conto,
-                                            lambda *dati: l.nota.emit(dati)),
+                                            lambda *dati: l.nota.emit(dati), ridotte),
                 cartella, lambda *a: l.avanza.emit(a), l.stato.emit), self.foto_finite, True)
         else:
             self.percento = "backup"
@@ -820,6 +828,9 @@ class Finestra(QMainWindow):
             return self.avviso(t("Sul telefono non ci sono foto o video da copiare: gli originali potrebbero essere "
                                  "solo su iCloud. Premi «Come recuperarle» per sapere come averli."))
         testo = t("Copiati {} file nuovi ({:.1f} GB). Già presenti: {}.", e.copiati, e.byte / GB, e.gia_presenti)
+        if e.ridotte:
+            testo += "\n" + t("Di questi, {} sono versioni ridotte di foto rimaste su iCloud: le trovi nella cartella "
+                              "«{}».", e.ridotte, CARTELLA_RIDOTTE)
         if e.errori:
             testo += " " + t("Non letti: {}.", len(e.errori)) + "\n\n" + "\n".join(e.errori[:8])
         self.finito(testo, e.cartella)

@@ -14,8 +14,6 @@ from pymobiledevice3.exceptions import AfcException
 
 from .date import FOTO, VIDEO, data_scatto
 
-_EXIF_DATA = re.compile(rb"\d{4}:\d\d:\d\d \d\d:\d\d:\d\d")  # una data scritta dentro il file
-
 CRITERI = {
     "mese": "Anno e mese  (2026 / 2026-12)",
     "giorno": "Anno, mese e giorno  (2026 / 2026-12 / 2026-12-25)",
@@ -26,8 +24,6 @@ CRITERI = {
 CARTELLA = "PhoneBackupBox Media"  # nomi uguali in ogni lingua, così la copia riprende sempre
 INDICE = ".phonebackupbox.json"
 RULLINO, ICLOUD = "/DCIM", "/PhotoData/CPLAssets"  # scattate qui; originali scaricati da iCloud
-RIDOTTE = "/PhotoData/Metadata"  # versioni ridotte che il telefono tiene per guardare le foto rimaste su iCloud
-CARTELLA_RIDOTTE = "Versioni ridotte (iCloud)"
 BLOCCO = 4 << 20
 
 
@@ -49,7 +45,6 @@ class Esito:
     byte: int = 0
     errori: list = field(default_factory=list)
     cartella: Path = None
-    ridotte: int = 0
 
 
 def nome_sicuro(nome):
@@ -156,34 +151,6 @@ async def elenca(afc, modificate=False, conta=None):
     return trovati
 
 
-async def elenca_ridotte(afc, presenti, conta=None):
-    """Versioni ridotte delle foto e dei video il cui originale non è nel telefono, nello stesso formato di `elenca`.
-    Di ogni elemento il telefono può tenerne più d'una: prende la foto più pesante e il video più pesante."""
-    originali = {(posixpath.dirname(file).lstrip("/"), posixpath.basename(file).split(".")[0])
-                 for file, *_ in presenti if "/Mutations/" not in file}
-    trovati, visti = [], 0
-    for radice, album_fisso in ((RULLINO, None), (ICLOUD, "iCloud")):
-        for cartella in await _voci(afc, RIDOTTE + radice):
-            percorso, migliori = posixpath.join(RIDOTTE + radice, cartella), {}
-            for nome in await _voci(afc, percorso):
-                codice, est = nome.split(".")[0], posixpath.splitext(nome)[1].lower()
-                if est not in FOTO | VIDEO or (posixpath.join(radice, cartella).lstrip("/"), codice) in originali:
-                    continue
-                file = posixpath.join(percorso, nome)
-                try:
-                    st = await afc.stat(file)
-                except AfcException:
-                    continue
-                chiave = (codice, est in VIDEO)
-                if chiave not in migliori or st["st_size"] > migliori[chiave][1]["st_size"]:
-                    migliori[chiave] = (file, st, codice + posixpath.splitext(nome)[1], album_fisso or cartella)
-                visti += 1
-                if conta and visti % 200 == 0:
-                    conta(len(presenti) + visti)
-            trovati += migliori.values()
-    return trovati
-
-
 async def _scarica(afc, origine, dimensione, destinazione, letto):
     maniglia = await afc.fopen(origine)
     try:
@@ -203,11 +170,10 @@ async def _scarica(afc, origine, dimensione, destinazione, letto):
 
 
 async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzamento, esito=None, conta=None,
-                nota=None, ridotte=False):
+                nota=None):
     """Copia i file nuovi. `avanzamento(byte_fatti, byte_totali, n, totale)`.
     `esito`: quello di un tentativo interrotto, per continuare il conto dopo una ripresa.
-    `nota(file, byte)`: chiamata finita l'analisi, con quanto c'è in tutto nel telefono.
-    `ridotte`: copia anche, in una cartella a parte, le versioni ridotte delle foto rimaste solo su iCloud."""
+    `nota(file, byte)`: chiamata finita l'analisi, con quanto c'è in tutto nel telefono."""
     radice = Path(base) / CARTELLA
     radice.mkdir(parents=True, exist_ok=True)
     file_indice = radice / INDICE
@@ -220,8 +186,6 @@ async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzament
     presenti = await elenca(afc, modificate, conta)
     if nota:
         nota(len(presenti), sum(st["st_size"] for _, st, _, _ in presenti))
-    if ridotte:
-        presenti = presenti + await elenca_ridotte(afc, presenti, conta)
     for origine, st, nome, album in presenti:
         impronta = [st["st_size"], int(st["st_mtime"].timestamp())]
         noto = noti.get(origine)
@@ -264,8 +228,7 @@ async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzament
                 nome = f"{d:%Y-%m-%d_%H.%M.%S}_{codice[:8]}{codice[36:]}{fine}"
             elif data_nel_nome:
                 nome = f"{d:%Y-%m-%d_%H.%M.%S}_{nome}"
-            ridotta = origine.startswith(RIDOTTE + "/")
-            cartella = (radice / CARTELLA_RIDOTTE if ridotta else radice) / sottocartella(criterio, d, estensione, album)
+            cartella = radice / sottocartella(criterio, d, estensione, album)
             cartella.mkdir(parents=True, exist_ok=True)
             finale = nome_libero(cartella / nome, parziale)
             os.replace(parziale, finale)
@@ -275,7 +238,6 @@ async def copia(afc, udid, base, criterio, data_nel_nome, modificate, avanzament
                 pass  # la data sul file è una comodità: la copia è buona lo stesso
             noti[origine] = [*impronta, finale.relative_to(radice).as_posix()]
             esito.copiati += 1
-            esito.ridotte += ridotta
             esito.byte += impronta[0]
             if time.monotonic() - salvato > 20:
                 _scrivi_indice(file_indice, indice)

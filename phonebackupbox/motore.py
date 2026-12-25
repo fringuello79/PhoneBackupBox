@@ -6,6 +6,7 @@ import errno
 import os
 import plistlib
 import posixpath
+import re
 import shutil
 import sys
 import tempfile
@@ -125,8 +126,7 @@ def controlla(cartella):
     return cartella, sum(f.stat().st_size for f in cartella.rglob("*") if f.is_file())
 
 
-async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato, esito=None, nota=None,
-                    ridotte=False):
+async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, stato, esito=None, nota=None):
     telefono = await collega()
     try:
         stato(t("Leggo l'elenco di foto e video..."))
@@ -134,7 +134,7 @@ async def solo_foto(cartella, criterio, data_nel_nome, modificate, avanzamento, 
             quante, attivo = await foto.libreria(afc)
             return await foto.copia(afc, telefono.udid, cartella, criterio, data_nel_nome, modificate,
                                     avanzamento, esito, lambda n: stato(t("Leggo l'elenco di foto e video: {}...", n)),
-                                    (lambda file, byte: nota(file, byte, quante, attivo)) if nota else None, ridotte)
+                                    (lambda file, byte: nota(file, byte, quante, attivo)) if nota else None)
     finally:
         await telefono.close()
 
@@ -151,34 +151,43 @@ def _lati_jpeg(dati):
 
 
 async def _struttura(afc, righe):
-    """Per i dettagli tecnici: come il telefono organizza le versioni ridotte delle foto. Raccoglie solo nomi di
-    sistema, pesi e misure: i codici che identificano le singole foto vengono tolti, e nessuna immagine viene salvata."""
-    def anonimo(nome):
-        return "<codice>" + nome[36:] if len(nome) > 36 and nome[8] == "-" else nome
+    """Per i dettagli tecnici: dove il telefono tiene le copie leggere delle foto rimaste su iCloud. Raccoglie solo
+    nomi di cartelle di sistema, tipi di file, pesi e misure; nessuna immagine viene salvata."""
+    letti = 0
 
-    for base in (foto.RIDOTTE + foto.RULLINO, foto.RIDOTTE + "/PhotoData", foto.RIDOTTE + foto.ICLOUD):
-        gruppi = await foto._voci(afc, base)
-        totale = 0
-        for gruppo in gruppi:
-            totale += len(await foto._voci(afc, posixpath.join(base, gruppo)))
-        righe.append(f"{base}: {len(gruppi)} cartelle ({', '.join(gruppi[:4])}), {totale} voci in tutto")
-        if base.endswith("/PhotoData"):
-            continue
-        for gruppo in gruppi[:2]:
-            dentro, campione = posixpath.join(base, gruppo), []
-            voci = await foto._voci(afc, dentro)
-            for nome in voci[:8]:
-                file, extra = posixpath.join(dentro, nome), ""
-                try:
-                    peso = (await afc.stat(file))["st_size"]
-                    if nome.lower().endswith((".jpg", ".jpeg")) and peso < (3 << 20) and len(campione) < 3:
-                        contenuto = await afc.get_file_contents(file)
-                        con_data = bool(foto._EXIF_DATA.search(contenuto))
-                        extra = f" {_lati_jpeg(contenuto)} data nel file: {'sì' if con_data else 'no'}"
-                except (ex.AfcException, OSError, ValueError):
-                    peso = "?"
-                campione.append(f"{anonimo(nome)}={peso}{extra}")
-            righe.append(f"{dentro}: {len(voci)} voci: " + "; ".join(campione))
+    async def campione(cartella, nomi=False):
+        nonlocal letti
+        voci, pezzi = await foto._voci(afc, cartella), []
+        for nome in voci[:8]:
+            file, tipo = posixpath.join(cartella, nome), posixpath.splitext(nome)[1].lower() or "(senza estensione)"
+            etichetta = nome if nomi else tipo
+            try:
+                st = await afc.stat(file)
+                if st.get("st_ifmt") == "S_IFDIR":
+                    pezzi.append(f"{etichetta}/ [{len(await foto._voci(afc, file))} voci]")
+                    continue
+                extra = ""
+                if tipo in (".jpg", ".jpeg") and st["st_size"] < (4 << 20) and letti < 4:
+                    letti += 1
+                    contenuto = await afc.get_file_contents(file)
+                    data = "sì" if re.search(rb"\d{4}:\d\d:\d\d \d\d:\d\d:\d\d", contenuto) else "no"
+                    extra = f" {_lati_jpeg(contenuto)} data nel file: {data}"
+                pezzi.append(f"{etichetta}={st['st_size']}{extra}")
+            except (ex.AfcException, OSError, ValueError, KeyError):
+                pezzi.append(f"{etichetta}=?")
+        righe.append(f"{cartella}: {len(voci)} voci: " + "; ".join(pezzi))
+        return voci
+
+    await campione("/PhotoData/CPL", True)
+    await campione("/PhotoData/CPL/storage", True)
+    deposito = "/PhotoData/CPL/storage/filecache"
+    for gruppo in (await campione(deposito, True))[:2]:
+        await campione(posixpath.join(deposito, gruppo))
+    await campione("/PhotoData/Thumbnails", True)
+    miniature = "/PhotoData/Thumbnails/V2/PhotoData/CPLAssets"
+    for gruppo in (await foto._voci(afc, miniature))[:1]:
+        for elemento in (await foto._voci(afc, posixpath.join(miniature, gruppo)))[:1]:
+            await campione(posixpath.join(miniature, gruppo, elemento), True)
 
 
 async def memoria(stato):

@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import QLocale, QObject, QSettings, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
-                               QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton,
+                               QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from . import DONATE_URL, DRIVER_URL, PRIVACY_URL, PROJECT_URL, RELEASES_URL, __version__, lingua, motore
@@ -174,9 +174,22 @@ class Finestra(QMainWindow):
         fondo = QWidget()
         fondo.setObjectName("fondo")
         self.setCentralWidget(fondo)
-        v = QVBoxLayout(fondo)
-        v.setContentsMargins(26, 20, 26, 16)
-        v.setSpacing(10)
+        esterno = QVBoxLayout(fondo)
+        esterno.setContentsMargins(0, 0, 0, 0)
+        esterno.setSpacing(0)
+        # sugli schermi bassi scorrono solo le scelte: avanzamento e Avvia restano sempre in vista
+        scorri = QScrollArea()
+        scorri.setWidgetResizable(True)
+        scorri.setFrameShape(QFrame.Shape.NoFrame)
+        scorri.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sopra, sotto = QWidget(), QWidget()
+        sopra.setObjectName("fondo")
+        scorri.setWidget(sopra)
+        esterno.addWidget(scorri, 1)
+        esterno.addWidget(sotto)
+        v = QVBoxLayout(sopra)
+        v.setContentsMargins(26, 14, 26, 6)
+        v.setSpacing(8)
 
         testata = QHBoxLayout()
         logo = QLabel()
@@ -278,13 +291,16 @@ class Finestra(QMainWindow):
         dove.addWidget(self.b_apri)
         v.addLayout(dove)
 
-        v.addSpacing(4)
+        v.addStretch()
+        v = QVBoxLayout(sotto)
+        v.setContentsMargins(26, 6, 26, 12)
+        v.setSpacing(8)
         self.barra = QProgressBar()
         self.barra.setRange(0, 1000)
         self.barra.setTextVisible(False)
         v.addWidget(self.barra)
         self.stato = self._etichetta(t("Pronto."), "sotto")
-        self.stato.setMinimumHeight(40)
+        self.stato.setMinimumHeight(38)
         v.addWidget(self.stato)
         self.b_avvia = QPushButton(t("Avvia"))
         self.b_avvia.setObjectName("avvia")
@@ -314,6 +330,12 @@ class Finestra(QMainWindow):
         self.modificate.setChecked(self.ricordi.value("modificate", True, bool))
         (self.b_foto if self.ricordi.value("modo", 0, int) else self.b_tutto).setChecked(True)
         self.setFixedWidth(690)
+        self.setMinimumHeight(420)
+        serve = sopra.sizeHint().height() + sotto.sizeHint().height() + 24
+        schermo = self.screen().availableGeometry()
+        self.resize(690, min(serve, schermo.height() - 44))  # 44: barra del titolo
+        self.move(schermo.x() + (schermo.width() - 690) // 2,
+                  schermo.y() + max(0, (schermo.height() - 44 - self.height()) // 2))
 
     # ---------- azioni ----------
     def apri(self, url):
